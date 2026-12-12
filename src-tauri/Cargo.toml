@@ -1,0 +1,53 @@
+[package]
+name = "onekit"
+version = "0.1.0"
+description = "One lightweight, private desktop app for everyday tools."
+authors = ["Mohamed Ali Saboundji"]
+license = "MIT"
+repository = "https://github.com/alimed123/onekit"
+edition = "2021"
+rust-version = "1.92"
+
+[lib]
+name = "onekit_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "onekit"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+digest = "0.10"
+futures-util = "0.3"
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+image-webp = "0.2"
+lopdf = "0.48"
+md-5 = "0.10"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "download-binaries", "copy-dylibs", "tls-rustls"] }
+qrcode = "0.14"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+rqrr = "0.9"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tokio = { version = "1", features = ["fs", "io-util", "sync"] }
+urlencoding = "2"
+uuid = { version = "1", features = ["v4", "v7"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 8
