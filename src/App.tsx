@@ -1,10 +1,14 @@
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Moon, Search, Sun } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { shortcutMap, toolById, tools, type ToolId } from "./catalog";
+import { isToolId, shortcutMap, toolById, tools, type ToolId } from "./catalog";
 import { dispatchDrop } from "./lib/dropbus";
+import { api } from "./lib/api";
+import { filterJumps } from "./search";
 import { ShellProvider, type ToastTone } from "./shell";
 import { Background } from "./views/Background";
+import { Clipboard } from "./views/Clipboard";
 import { Color } from "./views/Color";
 import { Convert } from "./views/Convert";
 import { Dev } from "./views/Dev";
@@ -13,6 +17,8 @@ import { Home } from "./views/Home";
 import { Notes } from "./views/Notes";
 import { Pdf } from "./views/Pdf";
 import { Qr } from "./views/Qr";
+import { Reminders } from "./views/Reminders";
+import { Settings } from "./views/Settings";
 import { Tasks } from "./views/Tasks";
 import { Units } from "./views/Units";
 
@@ -32,6 +38,7 @@ export function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [dragging, setDragging] = useState(false);
   const [inbox, setInbox] = useState<string[] | null>(null);
+  const [action, setAction] = useState<string | null>(null);
 
   const toast = useCallback((text: string, tone: ToastTone = "ok") => {
     const id = Date.now() + Math.random();
@@ -42,9 +49,11 @@ export function App() {
   }, []);
 
   const clearInbox = useCallback(() => setInbox(null), []);
+  const clearAction = useCallback(() => setAction(null), []);
 
-  const go = useCallback((id: ToolId, paths?: string[]) => {
+  const go = useCallback((id: ToolId, paths?: string[], nextAction?: string) => {
     if (paths?.length) setInbox(paths);
+    setAction(nextAction ?? null);
     setTool(id);
     setPalette(false);
     setQuery("");
@@ -106,12 +115,46 @@ export function App() {
     };
   }, []);
 
-  const shell = useMemo(() => ({ toast, go, inbox, clearInbox }), [toast, go, inbox, clearInbox]);
+  useEffect(() => {
+    const stops: Array<() => void> = [];
+    let alive = true;
+    const keep = (unlisten: () => void) => {
+      if (alive) stops.push(unlisten);
+      else unlisten();
+    };
+    void listen<string>("onekit-toast", (event) => {
+      if (event.payload) toast(event.payload, "err");
+    }).then(keep);
+    void listen<{ tool: string; action: string; paths: string[] }>("onekit-nav", (event) => {
+      if (!isToolId(event.payload.tool)) return;
+      go(event.payload.tool, event.payload.paths, event.payload.action || undefined);
+    }).then(keep);
+    void api.settings().then((settings) => {
+      if (alive && settings.hotkeyError) toast(settings.hotkeyError, "err");
+    }).catch(() => undefined);
+    return () => {
+      alive = false;
+      stops.forEach((stop) => stop());
+    };
+  }, [go, toast]);
+
+  const shell = useMemo(
+    () => ({ toast, go, inbox, clearInbox, action, clearAction }),
+    [toast, go, inbox, clearInbox, action, clearAction],
+  );
   const current = toolById(tool);
-  const matches = tools.filter((item) => {
-    const hay = `${item.label} ${item.title} ${item.blurb}`.toLowerCase();
-    return hay.includes(query.trim().toLowerCase());
-  });
+  const matches = filterJumps(query);
+
+  const runJump = (index: number) => {
+    const jump = matches[index];
+    if (!jump) return;
+    if (jump.capture) {
+      setPalette(false);
+      void api.beginCapture().catch((err: unknown) => toast(String(err), "err"));
+      return;
+    }
+    if (jump.tool) go(jump.tool, undefined, jump.action);
+  };
 
   return (
     <ShellProvider value={shell}>
@@ -157,7 +200,7 @@ export function App() {
               </div>
             ))}
           </nav>
-          <div className="mt-auto px-2 pt-3 text-[11px] text-faint">v0.1.0 · no account</div>
+          <div className="mt-auto px-2 pt-3 text-[11px] text-faint">v0.2.0 · no account</div>
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col">
@@ -182,6 +225,9 @@ export function App() {
             {tool === "color" ? <Color /> : null}
             {tool === "units" ? <Units /> : null}
             {tool === "focus" ? <Focus /> : null}
+            {tool === "reminders" ? <Reminders /> : null}
+            {tool === "clipboard" ? <Clipboard /> : null}
+            {tool === "settings" ? <Settings /> : null}
           </div>
         </main>
       </div>
@@ -198,7 +244,7 @@ export function App() {
             <input
               autoFocus
               className="w-full bg-transparent px-4 py-4 text-base outline-none"
-              placeholder="Jump to a tool"
+              placeholder="Tools, a new note, or a screenshot"
               value={query}
               onChange={(event) => { setQuery(event.target.value); setActive(0); }}
               onKeyDown={(event) => {
@@ -210,7 +256,7 @@ export function App() {
                   event.preventDefault();
                   setActive((index) => Math.max(0, index - 1));
                 }
-                if (event.key === "Enter" && matches[active]) go(matches[active].id);
+                if (event.key === "Enter") runJump(active);
               }}
             />
             <ul className="max-h-80 overflow-auto border-t border-line p-2">
@@ -221,19 +267,19 @@ export function App() {
                     <button
                       className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left ${index === active ? "bg-sunken" : ""}`}
                       onMouseEnter={() => setActive(index)}
-                      onClick={() => go(item.id)}
+                      onClick={() => runJump(index)}
                     >
                       <Icon size={16} />
                       <span className="flex-1">
                         <span className="block text-sm">{item.label}</span>
                         <span className="block text-xs text-faint">{item.blurb}</span>
                       </span>
-                      {item.shortcut ? <span className="kbd">Ctrl {item.shortcut}</span> : null}
+                      {item.shortcut ? <span className="kbd">{item.shortcut}</span> : null}
                     </button>
                   </li>
                 );
               })}
-              {matches.length === 0 ? <li className="px-3 py-6 text-sm text-muted">No matching tool.</li> : null}
+              {matches.length === 0 ? <li className="px-3 py-6 text-sm text-muted">Nothing matches.</li> : null}
             </ul>
             <div className="flex items-center justify-between border-t border-line px-4 py-2 text-[11px] text-faint">
               <span>Ctrl 1–9 and 0 switch tools</span>

@@ -5,9 +5,11 @@ export type ToastTone = "ok" | "err";
 
 type ShellApi = {
   toast: (text: string, tone?: ToastTone) => void;
-  go: (id: ToolId, paths?: string[]) => void;
+  go: (id: ToolId, paths?: string[], action?: string) => void;
   inbox: string[] | null;
   clearInbox: () => void;
+  action: string | null;
+  clearAction: () => void;
 };
 
 const ShellContext = createContext<ShellApi | null>(null);

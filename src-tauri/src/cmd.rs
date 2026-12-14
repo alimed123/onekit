@@ -5,6 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::{self, HomeSnapshot, Note, NoteDraft, NoteSummary, Project, Task, TaskDraft};
+use crate::schedule;
 use crate::error::{fail, shield, AppResult};
 use crate::tools::{self, background, color, convert, dev, pdf, qr, units};
 use crate::AppState;
@@ -120,19 +121,36 @@ pub fn tasks_list(
 #[tauri::command]
 pub fn tasks_save(state: State<AppState>, draft: TaskDraft) -> AppResult<Task> {
     let conn = db(&state)?;
-    db::save_task(&conn, draft)
+    let task = db::save_task(&conn, draft)?;
+    schedule::sync_task_reminder(
+        &conn,
+        &task.id,
+        &task.title,
+        &task.status,
+        task.due_date.as_deref(),
+    )?;
+    Ok(task)
 }
 
 #[tauri::command]
 pub fn tasks_delete(state: State<AppState>, id: String) -> AppResult<()> {
     let conn = db(&state)?;
+    schedule::delete_task_reminder(&conn, &id)?;
     db::delete_task(&conn, &id)
 }
 
 #[tauri::command]
 pub fn tasks_set_status(state: State<AppState>, id: String, status: String) -> AppResult<Task> {
     let conn = db(&state)?;
-    db::set_task_status(&conn, &id, &status)
+    let task = db::set_task_status(&conn, &id, &status)?;
+    schedule::sync_task_reminder(
+        &conn,
+        &task.id,
+        &task.title,
+        &task.status,
+        task.due_date.as_deref(),
+    )?;
+    Ok(task)
 }
 
 #[tauri::command]

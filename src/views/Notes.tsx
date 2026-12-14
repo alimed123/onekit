@@ -9,7 +9,7 @@ import { Empty, field, primary, quiet } from "../ui";
 marked.setOptions({ gfm: true, breaks: true });
 
 export function Notes() {
-  const { toast } = useShell();
+  const { toast, action, clearAction } = useShell();
   const [folders, setFolders] = useState<Folder[]>([]);
   const [folderId, setFolderId] = useState("");
   const [query, setQuery] = useState("");
@@ -92,6 +92,16 @@ export function Notes() {
     setTags("");
     setStatus("New note");
   };
+
+  useEffect(() => {
+    if (action !== "new") return;
+    clearAction();
+    setNote(null);
+    setTitle("");
+    setBody("");
+    setTags("");
+    setStatus("New note");
+  }, [action, clearAction]);
 
   const html = marked.parse(body || "_Nothing written yet._") as string;
 

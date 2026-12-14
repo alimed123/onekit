@@ -110,6 +110,7 @@ pub struct HomeSnapshot {
     pub pinned_notes: Vec<NoteSummary>,
     pub today_tasks: Vec<Task>,
     pub recent_files: Vec<RecentFile>,
+    pub reminders: Vec<crate::schedule::HomeReminder>,
     pub open_tasks: i64,
     pub notes_count: i64,
 }
@@ -191,8 +192,43 @@ fn migrate(conn: &Connection) -> AppResult<()> {
             opened_at INTEGER NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS clipboard_items (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            text TEXT,
+            image_path TEXT,
+            pinned INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            bytes INTEGER NOT NULL DEFAULT 0,
+            content_hash TEXT NOT NULL DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS reminders (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL DEFAULT '',
+            due_at INTEGER NOT NULL,
+            repeat_kind TEXT NOT NULL,
+            repeat_every INTEGER NOT NULL DEFAULT 1,
+            repeat_unit TEXT NOT NULL DEFAULT 'day',
+            task_id TEXT,
+            status TEXT NOT NULL,
+            snooze_until INTEGER,
+            last_fired_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(updated_at);
         CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due_date);
+        CREATE INDEX IF NOT EXISTS idx_clipboard_created ON clipboard_items(created_at);
+        CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(due_at);
+        CREATE INDEX IF NOT EXISTS idx_reminders_task ON reminders(task_id);
         ",
     )?;
     Ok(())
@@ -762,10 +798,12 @@ pub fn home_snapshot(conn: &Connection, today: &str) -> AppResult<HomeSnapshot> 
         |row| row.get(0),
     )?;
     let notes_count: i64 = conn.query_row("SELECT COUNT(*) FROM notes", [], |row| row.get(0))?;
+    let reminders = crate::schedule::home_reminders(conn, 6)?;
     Ok(HomeSnapshot {
         pinned_notes,
         today_tasks,
         recent_files,
+        reminders,
         open_tasks,
         notes_count,
     })

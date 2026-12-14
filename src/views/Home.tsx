@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import { Pin } from "lucide-react";
 import type { ToolId } from "../catalog";
@@ -25,6 +26,21 @@ export function Home() {
       void load();
     }, 0);
     return () => window.clearTimeout(timer);
+  }, [load]);
+
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let alive = true;
+    void listen("reminders-changed", () => {
+      void load();
+    }).then((unlisten) => {
+      if (alive) stop = unlisten;
+      else unlisten();
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
   }, [load]);
 
   const onDrop = useCallback(
@@ -56,9 +72,10 @@ export function Home() {
           OneKit keeps notes, tasks, and file tools local. Nothing here asks for an account, and nothing is sent away.
         </p>
         {data ? (
-          <div className="mt-5 grid grid-cols-3 gap-3">
+          <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Open tasks" value={data.openTasks} onClick={() => go("tasks")} />
             <Stat label="Notes" value={data.notesCount} onClick={() => go("notes")} />
+            <Stat label="Reminders" value={data.reminders.length} onClick={() => go("reminders")} />
             <Stat label="Recent files" value={data.recentFiles.length} />
           </div>
         ) : null}
@@ -107,6 +124,27 @@ export function Home() {
           </ul>
         </section>
       </div>
+
+      <section className={`${card} p-5`}>
+        <header className="mb-3 flex items-baseline justify-between">
+          <h3 className="font-display text-2xl tracking-tight">Reminders</h3>
+          <button className="text-sm text-copper" onClick={() => go("reminders", undefined, "new")}>New reminder</button>
+        </header>
+        {data && data.reminders.length === 0 ? (
+          <p className="text-sm text-muted">Nothing scheduled. A task with a due date shows up here at 9:00 that morning.</p>
+        ) : null}
+        <ul className="grid gap-2">
+          {data?.reminders.map((item) => (
+            <li key={item.id} className="flex items-center justify-between gap-3 rounded-2xl bg-sunken/70 px-3 py-2">
+              <span className="min-w-0">
+                <span className="block truncate text-sm">{item.title}</span>
+                <span className="block text-xs text-faint">{formatWhen(item.dueAt)} · {item.status === "pending" ? "missed" : item.status}</span>
+              </span>
+              <button className="shrink-0 text-xs text-copper" onClick={() => go("reminders")}>Open</button>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className={`${card} p-5`}>
         <h3 className="font-display text-2xl tracking-tight">Recent files</h3>

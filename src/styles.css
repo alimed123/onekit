@@ -198,6 +198,41 @@ button:disabled { cursor: default; }
   color: var(--muted);
 }
 
+html[data-surface="launcher"],
+html[data-surface="clipboard"],
+html[data-surface="launcher"] body,
+html[data-surface="clipboard"] body {
+  background: transparent;
+}
+
+html[data-surface="capture"],
+html[data-surface="capture"] body {
+  background: #000;
+  overflow: hidden;
+}
+
+html[data-surface="annotate"],
+html[data-surface="annotate"] body {
+  background: var(--paper);
+}
+
+.surface-shell {
+  height: 100%;
+  padding: 10px;
+}
+
+.surface-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
 .drop-veil {
   position: fixed;
   inset: 12px;

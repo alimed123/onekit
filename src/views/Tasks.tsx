@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api, type Project, type Task } from "../lib/api";
 import { todayStamp, messageOf } from "../lib/format";
 import { useShell } from "../shell";
@@ -13,7 +13,8 @@ const columns = [
 const priorities = ["low", "normal", "high", "urgent"] as const;
 
 export function Tasks() {
-  const { toast } = useShell();
+  const { toast, action, clearAction } = useShell();
+  const titleRef = useRef<HTMLInputElement>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("");
@@ -44,6 +45,12 @@ export function Tasks() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useEffect(() => {
+    if (action !== "new") return;
+    clearAction();
+    titleRef.current?.focus();
+  }, [action, clearAction]);
 
   const add = async () => {
     if (!title.trim()) return;
@@ -133,12 +140,13 @@ export function Tasks() {
           void add();
         }}
       >
-        <input className={field} placeholder="Task title" value={title} onChange={(event) => setTitle(event.target.value)} />
+        <input ref={titleRef} className={field} placeholder="Task title" value={title} onChange={(event) => setTitle(event.target.value)} />
         <select className={field} value={priority} onChange={(event) => setPriority(event.target.value)}>
           {priorities.map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
         <input className={field} type="date" value={due} onChange={(event) => setDue(event.target.value)} />
         <button className={primary} type="submit">Add task</button>
+        <p className="text-xs text-faint md:col-span-4">A due date reminds you at 9:00 that morning, even if the window is in the tray.</p>
       </form>
 
       {tasks.length === 0 ? (

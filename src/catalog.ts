@@ -1,6 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  Bell,
   Braces,
+  Clipboard,
   Eraser,
   FileStack,
   Home,
@@ -10,6 +12,7 @@ import {
   Palette,
   QrCode,
   Ruler,
+  Settings,
   Timer,
 } from "lucide-react";
 
@@ -24,7 +27,10 @@ export type ToolId =
   | "dev"
   | "color"
   | "units"
-  | "focus";
+  | "focus"
+  | "reminders"
+  | "clipboard"
+  | "settings";
 
 export type Tool = {
   id: ToolId;
@@ -37,7 +43,10 @@ export type Tool = {
 };
 
 export const tools: Tool[] = [
-  { id: "home", label: "Home", title: "Today", blurb: "Notes, tasks, and files you touched on this computer.", icon: Home, shortcut: "1", group: "Workspace" },
+  { id: "home", label: "Home", title: "Today", blurb: "Notes, tasks, reminders, and files you touched on this computer.", icon: Home, shortcut: "1", group: "Workspace" },
+  { id: "reminders", label: "Reminders", title: "Reminders", blurb: "A time, a repeat, and a toast that still fires from the tray.", icon: Bell, group: "Workspace" },
+  { id: "clipboard", label: "Clipboard", title: "Clipboard", blurb: "Recent text and images, with search, pins, and a privacy pause.", icon: Clipboard, group: "Workspace" },
+  { id: "settings", label: "Settings", title: "Settings", blurb: "Shortcuts, the tray, and whether OneKit starts with Windows.", icon: Settings, group: "Workspace" },
   { id: "background", label: "Cutout", title: "Cutout", blurb: "Lift a subject off its background. The model stays on this machine.", icon: Eraser, shortcut: "2", group: "Image" },
   { id: "convert", label: "Convert", title: "Convert", blurb: "Resize and re-encode images. EXIF is stripped on the way out.", icon: Images, shortcut: "3", group: "Image" },
   { id: "color", label: "Color", title: "Color", blurb: "Translate hex, RGB, HSL, and OKLCH, or sample a palette.", icon: Palette, shortcut: "9", group: "Image" },
@@ -56,4 +65,8 @@ export const shortcutMap: Record<string, ToolId> = Object.fromEntries(
 
 export function toolById(id: ToolId): Tool {
   return tools.find((tool) => tool.id === id) ?? tools[0];
+}
+
+export function isToolId(value: string): value is ToolId {
+  return tools.some((tool) => tool.id === value);
 }

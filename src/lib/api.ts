@@ -54,13 +54,90 @@ export type TaskDraft = {
 
 export type RecentFile = { path: string; kind: string; label: string; openedAt: number };
 
+export type HomeReminder = {
+  id: string;
+  title: string;
+  dueAt: number;
+  status: string;
+  repeatKind: string;
+};
+
 export type HomeSnapshot = {
   pinnedNotes: NoteSummary[];
   todayTasks: Task[];
   recentFiles: RecentFile[];
+  reminders: HomeReminder[];
   openTasks: number;
   notesCount: number;
 };
+
+export type Settings = {
+  launcherHotkey: string;
+  clipboardHotkey: string;
+  screenshotHotkey: string;
+  launcherLabel: string;
+  clipboardLabel: string;
+  screenshotLabel: string;
+  keepInTray: boolean;
+  launchAtStartup: boolean;
+  clipboardPaused: boolean;
+  clipboardCap: number;
+  hotkeyError: string;
+};
+
+export type SettingsDraft = {
+  launcherHotkey: string;
+  clipboardHotkey: string;
+  screenshotHotkey: string;
+  keepInTray: boolean;
+  launchAtStartup: boolean;
+  clipboardPaused: boolean;
+  clipboardCap: number;
+};
+
+export type ClipItem = {
+  id: string;
+  kind: string;
+  text: string | null;
+  imagePath: string | null;
+  pinned: boolean;
+  createdAt: number;
+  bytes: number;
+  preview: string;
+};
+
+export type Reminder = {
+  id: string;
+  title: string;
+  body: string;
+  dueAt: number;
+  repeatKind: string;
+  repeatEvery: number;
+  repeatUnit: string;
+  taskId: string | null;
+  status: string;
+  snoozeUntil: number | null;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type ReminderDraft = {
+  id?: string;
+  title: string;
+  body?: string;
+  dueAt: number;
+  repeatKind?: string;
+  repeatEvery?: number;
+  repeatUnit?: string;
+};
+
+export type QuickValue = { kind: string; display: string; copy: string };
+
+export type PasteResult = { copied: boolean; pasted: boolean; message: string };
+
+export type WindowChoice = { title: string; app: string; width: number; height: number };
+
+export type NavRequest = { tool: string; action: string; paths: string[] };
 
 export type ConvertedFile = {
   input: string;
@@ -175,6 +252,53 @@ export const api = {
   bgStatus: () => call<ModelStatus>("bg_status"),
   bgEnsure: () => call<ModelStatus>("bg_ensure_model"),
   bgRemove: (input: string, output?: string) => call<Cutout>("bg_remove", { input, output: output ?? null }),
+  settings: () => call<Settings>("settings_get"),
+  saveSettings: (draft: SettingsDraft) => call<Settings>("settings_save", { draft }),
+  suspendHotkeys: () => call<void>("hotkeys_suspend"),
+  resumeHotkeys: () => call<void>("hotkeys_resume"),
+  dismiss: () => call<void>("surface_dismiss"),
+  navigate: (request: NavRequest) => call<void>("surface_navigate", { request }),
+  quickEval: (input: string) => call<QuickValue | null>("quick_eval", { input }),
+  quickCopy: (text: string) => call<void>("quick_copy", { text }),
+  clips: (query = "") => call<ClipItem[]>("clipboard_list", { query }),
+  pinClip: (id: string, pinned: boolean) => call<void>("clipboard_pin", { id, pinned }),
+  deleteClip: (id: string) => call<void>("clipboard_delete", { id }),
+  clearClips: () => call<void>("clipboard_clear"),
+  clipPreview: (id: string) => call<string>("clipboard_preview", { id }),
+  pasteClip: (id: string) => call<PasteResult>("clipboard_paste", { id }),
+  openClipboard: () => call<void>("open_clipboard_window"),
+  reminders: (includeDone = false) => call<Reminder[]>("reminders_list", { includeDone }),
+  saveReminder: (draft: ReminderDraft) => call<Reminder>("reminders_save", { draft }),
+  snoozeReminder: (id: string, minutes: number) => call<Reminder>("reminders_snooze", { id, minutes }),
+  doneReminder: (id: string) => call<void>("reminders_done", { id }),
+  deleteReminder: (id: string) => call<void>("reminders_delete", { id }),
+  beginCapture: () => call<void>("begin_capture"),
+  cancelCapture: () => call<void>("cancel_capture"),
+  captureRegion: (request: {
+    path: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    viewWidth: number;
+    viewHeight: number;
+  }) => call<string>("capture_region", { request }),
+  windows: () => call<WindowChoice[]>("capture_window_list"),
+  captureWindow: (title: string, appName: string) => call<string>("capture_window", { title, appName }),
+  imageUrl: (path: string) => call<string>("read_image_url", { path }),
+  annotateEffect: (request: {
+    path: string;
+    op: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    amount: number;
+  }) => call<string>("annotate_effect", { request }),
+  annotateExport: (request: { pngBase64: string; dest: string; format: string }) =>
+    call<string>("annotate_export", { request }),
+  annotateStage: (pngBase64: string) => call<string>("annotate_stage", { pngBase64 }),
+  annotateCopy: (pngBase64: string) => call<void>("annotate_copy", { pngBase64 }),
 };
 
 export async function pickFiles(fileFilters: FileFilter[], multiple = true): Promise<string[]> {

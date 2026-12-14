@@ -25,6 +25,12 @@ impl serde::Serialize for AppError {
     }
 }
 
+impl From<tauri::Error> for AppError {
+    fn from(value: tauri::Error) -> Self {
+        Self(value.to_string())
+    }
+}
+
 impl From<std::io::Error> for AppError {
     fn from(value: std::io::Error) -> Self {
         Self(value.to_string())

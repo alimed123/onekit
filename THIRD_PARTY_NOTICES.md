@@ -17,6 +17,8 @@ The cutout tool downloads [U²-Net-p](https://github.com/xuebinqin/U-2-Net) on f
 - WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS — platform components, installed or already present
 - SQLite via `rusqlite` (bundled) — Public Domain
 - `image`, `image-webp`, `lopdf`, `qrcode`, `rqrr`, `serde`, `tokio`, `reqwest` — MIT or Apache-2.0, as published on crates.io
+- `arboard` for the clipboard, `xcap` for screen capture — MIT or Apache-2.0
+- Tauri plugins `global-shortcut`, `autostart`, and `notification` — Apache-2.0 OR MIT
 
 ## Interface
 
