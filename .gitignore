@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+*.log
+.vite
+src-tauri/target
+src-tauri/gen
+src-tauri/WixTools
+src-tauri/icons/source.png.bak
+.idea
+.vscode
+*.local
