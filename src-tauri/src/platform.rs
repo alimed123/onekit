@@ -133,10 +133,9 @@ fn paste_hwnd(hwnd: isize) -> bool {
 unsafe fn read_clipboard_meta() -> (Vec<String>, Option<String>, u64) {
     use windows_sys::Win32::Foundation::FALSE;
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, EnumClipboardFormats, GetClipboardFormatNameW, GetClipboardSequenceNumber,
-        OpenClipboard,
+        CloseClipboard, EnumClipboardFormats, GetClipboardFormatNameW, GetClipboardOwner,
+        GetClipboardSequenceNumber, OpenClipboard,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::GetClipboardOwner;
 
     let generation = GetClipboardSequenceNumber() as u64;
     let mut formats = Vec::new();

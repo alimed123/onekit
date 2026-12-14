@@ -100,7 +100,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 pnpm tauri build
 ```
 
-On Linux the webview needs `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, and `patchelf`. Screen capture also needs `libpipewire-0.3-dev`, `libxcb1-dev`, `libxcb-randr0-dev`, and `libclang-dev`. Windows and macOS use the system webview. The first release build also downloads the ONNX Runtime library that `ort` links against.
+On Linux the webview needs `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, and `patchelf`. Screen capture also needs `libpipewire-0.3-dev`, `libgbm-dev`, `libxcb1-dev`, `libxcb-randr0-dev`, and `libclang-dev`. Windows and macOS use the system webview. The first release build also downloads the ONNX Runtime library that `ort` links against.
 
 ## Architecture
 
