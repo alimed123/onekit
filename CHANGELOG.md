@@ -6,8 +6,9 @@
 - Tagged builds can sign updater artifacts and attach `latest.json` when `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` are set. Missing secrets still publish the installers. Releases are full releases so `/releases/latest` works.
 - Pro licensing. A 14-day trial starts at first launch. A pasted license key is activated, validated, and deactivated through Lemon Squeezy, behind a provider interface. The activation is cached for 7 days offline.
 - License page with status, Buy Pro, and Deactivate this device. Locked Pro tools show a badge and a short upgrade note. Free tools stay free.
-- Offline screen OCR on Windows, with Ctrl Shift T, a region grab, an image page, installed languages, and line breaks. Other systems use Tesseract when it is installed.
-- Text expander. Snippets live in SQLite with a trigger, replacement, folder, and enabled flag. On Windows a low-level hook expands a trigger such as `;addr`, including `{date}`, `{time}`, `{clipboard}`, and `{cursor}`. Pause it from the tray.
+- Offline screen OCR on Windows, with Ctrl Shift T, a region grab, an image page, installed languages, and line breaks. macOS uses Apple Vision in accurate mode, with the languages Vision supports. Linux uses Tesseract when it is installed.
+- Text expander. Snippets live in SQLite with a trigger, replacement, folder, and enabled flag. Windows uses a low-level hook and macOS uses a CGEvent tap. A trigger such as `;addr` expands, including `{date}`, `{time}`, `{clipboard}`, and `{cursor}`. Pause it from the tray.
+- macOS build. CI uploads a universal dmg. Shortcuts use Command and Option. Screen Recording and Accessibility explain themselves and open System Settings. The menu-bar icon is a template image. Concealed and transient pasteboard items from password managers are not stored. Reminder notifications include Snooze and Done. Tagged releases can sign and notarize when the Apple secrets are present, and otherwise stay ad-hoc signed. `latest.json` includes the darwin entries for that universal build.
 
 ## 0.2.0
 
