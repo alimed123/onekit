@@ -156,17 +156,21 @@ fn hide_for_capture(app: &AppHandle) {
 
 #[tauri::command]
 pub fn begin_capture(app: AppHandle) -> AppResult<()> {
-    hide_for_capture(&app);
-    let opened = shield("Screen capture", || open_capture_windows(&app));
+    begin_overlay(&app, "shot")
+}
+
+pub fn begin_overlay(app: &AppHandle, mode: &str) -> AppResult<()> {
+    hide_for_capture(app);
+    let opened = shield("Screen capture", || open_capture_windows(app, mode));
     if let Err(err) = opened {
-        restore_main(&app);
+        restore_main(app);
         let _ = app.emit("onekit-toast", err.0.clone());
         return Err(err);
     }
     Ok(())
 }
 
-fn open_capture_windows(app: &AppHandle) -> AppResult<()> {
+fn open_capture_windows(app: &AppHandle, mode: &str) -> AppResult<()> {
     close_captures(app);
     let monitors = xcap::Monitor::all().map_err(|err| fail(format!("Could not list monitors: {err}")))?;
     if monitors.is_empty() {
@@ -190,6 +194,7 @@ fn open_capture_windows(app: &AppHandle) -> AppResult<()> {
             "path": path.display().to_string(),
             "imageWidth": image.width(),
             "imageHeight": image.height(),
+            "mode": mode,
         });
         let script = format!(
             "window.__ONEKIT_SURFACE__='capture';window.__ONEKIT_CAPTURE__={payload};"
@@ -257,9 +262,8 @@ pub fn cancel_capture(app: AppHandle) -> AppResult<()> {
     Ok(())
 }
 
-#[tauri::command]
-pub fn capture_region(app: AppHandle, request: RegionRequest) -> AppResult<String> {
-    let source = inside_data(&app, &request.path)?;
+pub fn crop_region(app: &AppHandle, request: &RegionRequest) -> AppResult<RgbaImage> {
+    let source = inside_data(app, &request.path)?;
     let image = image::open(&source)
         .map_err(|err| fail(format!("Could not read the capture: {err}")))?
         .to_rgba8();
@@ -275,7 +279,12 @@ pub fn capture_region(app: AppHandle, request: RegionRequest) -> AppResult<Strin
             height: request.height.max(1),
         },
     );
-    let cropped = annotate::crop(&image, rect)?;
+    annotate::crop(&image, rect)
+}
+
+#[tauri::command]
+pub fn capture_region(app: AppHandle, request: RegionRequest) -> AppResult<String> {
+    let cropped = crop_region(&app, &request)?;
     let path = save_png(&data_dir(&app)?.join("annotate"), &cropped)?;
     let text = path.display().to_string();
     open_annotate(&app, &text)?;

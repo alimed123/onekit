@@ -29,6 +29,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": false,
     "targets": "all",
     "icon": [
       "icons/32x32.png",
@@ -41,7 +42,7 @@
     "copyright": "Copyright © 2026 Mohamed Ali Saboundji",
     "category": "Utility",
     "shortDescription": "Private offline tools for everyday work",
-    "longDescription": "OneKit is a lightweight desktop app for background removal, image conversion, notes, tasks, reminders, clipboard history, screenshots, PDFs, QR codes and developer utilities. Everything runs locally, with no account and no telemetry.",
+    "longDescription": "OneKit is a lightweight desktop app for background removal, image conversion, notes, tasks, reminders, clipboard history, screenshots, PDFs, QR codes and developer utilities. Pro adds offline screen OCR and a text expander. Everything runs locally.",
     "homepage": "https://github.com/alimed123/onekit",
     "windows": {
       "webviewInstallMode": {
@@ -55,6 +56,17 @@
       },
       "digestAlgorithm": "sha256",
       "timestampUrl": "http://timestamp.digicert.com"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMwRTBEODZDQ0VCMDUxMTQKUldRVVViRE9iTmpnd0FpelI5ZG1WRUE1V3A1cWdRNmRQckdtdmpJdk5CVk9PUFR5ZTBQVUtZV3cK",
+      "endpoints": [
+        "https://github.com/alimed123/onekit/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

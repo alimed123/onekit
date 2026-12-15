@@ -229,6 +229,18 @@ fn migrate(conn: &Connection) -> AppResult<()> {
         CREATE INDEX IF NOT EXISTS idx_clipboard_created ON clipboard_items(created_at);
         CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(due_at);
         CREATE INDEX IF NOT EXISTS idx_reminders_task ON reminders(task_id);
+
+        CREATE TABLE IF NOT EXISTS snippets (
+            id TEXT PRIMARY KEY,
+            folder TEXT NOT NULL DEFAULT '',
+            trigger TEXT NOT NULL,
+            replacement TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_snippets_trigger ON snippets(trigger);
         ",
     )?;
     Ok(())

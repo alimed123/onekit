@@ -81,6 +81,7 @@ mod tests {
             ("Launcher", "Alt+Space"),
             ("Clipboard", "Ctrl+Shift+V"),
             ("Screenshot", "Ctrl+Shift+S"),
+            ("OCR", "Ctrl+Shift+T"),
         ])
         .is_ok());
     }
