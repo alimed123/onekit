@@ -56,6 +56,12 @@
       },
       "digestAlgorithm": "sha256",
       "timestampUrl": "http://timestamp.digicert.com"
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "entitlements": "./entitlements.plist",
+      "hardenedRuntime": false,
+      "infoPlist": "./Info.plist"
     }
   },
   "plugins": {

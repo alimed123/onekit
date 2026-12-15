@@ -21,7 +21,7 @@ jobs:
           - platform: windows-latest
             args: --bundles nsis,msi
           - platform: macos-latest
-            args: --bundles dmg
+            args: --target universal-apple-darwin --bundles dmg --config src-tauri/macos-signing.json
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +42,59 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: macOS targets
+        if: matrix.platform == 'macos-latest'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Apple signing
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            {
+              echo "APPLE_CERTIFICATE<<ONEKIT_CERT"
+              printf '%s\n' "$APPLE_CERTIFICATE"
+              echo "ONEKIT_CERT"
+              echo "APPLE_CERTIFICATE_PASSWORD<<ONEKIT_CERT_PW"
+              printf '%s\n' "$APPLE_CERTIFICATE_PASSWORD"
+              echo "ONEKIT_CERT_PW"
+              echo "APPLE_SIGNING_IDENTITY<<ONEKIT_ID"
+              printf '%s\n' "$APPLE_SIGNING_IDENTITY"
+              echo "ONEKIT_ID"
+            } >> "$GITHUB_ENV"
+            printf '%s\n' '{"bundle":{"macOS":{"hardenedRuntime":true}}}' > src-tauri/macos-signing.json
+            echo "Apple signing is enabled. A universal dmg is attached, and latest.json includes darwin-aarch64 and darwin-x86_64 when updater secrets are set."
+          else
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+            cp src-tauri/macos-adhoc.json src-tauri/macos-signing.json
+            echo "::notice::APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, or APPLE_SIGNING_IDENTITY is missing. Building an ad-hoc signed dmg."
+          fi
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_CERTIFICATE" ]; then
+            {
+              echo "APPLE_ID<<ONEKIT_APPLE_ID"
+              printf '%s\n' "$APPLE_ID"
+              echo "ONEKIT_APPLE_ID"
+              echo "APPLE_PASSWORD<<ONEKIT_APPLE_PW"
+              printf '%s\n' "$APPLE_PASSWORD"
+              echo "ONEKIT_APPLE_PW"
+              echo "APPLE_TEAM_ID<<ONEKIT_TEAM"
+              printf '%s\n' "$APPLE_TEAM_ID"
+              echo "ONEKIT_TEAM"
+            } >> "$GITHUB_ENV"
+            echo "Notarization is enabled."
+          else
+            echo "::notice::APPLE_ID, APPLE_PASSWORD, or APPLE_TEAM_ID is missing. Skipping notarization."
+          fi
+          echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV"
 
       - name: Updater signing
         shell: bash
@@ -68,6 +121,7 @@ jobs:
           releaseName: OneKit ${{ github.ref_name }}
           releaseBody: |
             Offline desktop tools. The Windows NSIS installer is per-user: it does not need administrator rights, and it creates a Desktop shortcut and a Start menu shortcut.
-            This is a full release so the in-app updater can read /releases/latest/download/latest.json.
+            The macOS download is a universal disk image (Apple silicon and Intel). Unsigned builds are ad-hoc signed.
+            This is a full release so the in-app updater can read /releases/latest/download/latest.json, including darwin-aarch64 and darwin-x86_64 when updater artifacts are signed.
           prerelease: false
           args: ${{ matrix.args }} --config src-tauri/updater.signing.json
