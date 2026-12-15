@@ -20,7 +20,7 @@ jobs:
             args: --bundles deb,appimage
           - platform: windows-latest
             args: --bundles nsis,msi
-          - platform: macos-latest
+          - platform: macos-26-intel
             args: --target universal-apple-darwin --bundles dmg --config src-tauri/macos-signing.json
     steps:
       - uses: actions/checkout@v4
@@ -44,11 +44,11 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: macOS targets
-        if: matrix.platform == 'macos-latest'
+        if: matrix.platform == 'macos-26-intel'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Apple signing
-        if: matrix.platform == 'macos-latest'
+        if: matrix.platform == 'macos-26-intel'
         shell: bash
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
