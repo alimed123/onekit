@@ -83,7 +83,7 @@ export function Ocr() {
               ))}
             </select>
           </label>
-          <p className="text-xs text-faint">Ctrl Shift T grabs a region. Line breaks are kept.</p>
+          <p className="text-xs text-faint">{/Mac/i.test(navigator.userAgent) ? "Cmd Shift T" : "Ctrl Shift T"} grabs a region. Line breaks are kept.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button

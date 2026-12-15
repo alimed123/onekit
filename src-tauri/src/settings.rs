@@ -15,14 +15,28 @@ pub const HOTKEY_ERROR: &str = "hotkey.error";
 pub const UPDATES_AUTO: &str = "updates.auto";
 pub const EXPANDER_PAUSED: &str = "expander.paused";
 
+#[cfg(target_os = "macos")]
+pub const DEFAULT_LAUNCHER: &str = "Option+Space";
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT_LAUNCHER: &str = "Alt+Space";
+#[cfg(target_os = "macos")]
+pub const DEFAULT_CLIPBOARD: &str = "Cmd+Shift+V";
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT_CLIPBOARD: &str = "Ctrl+Shift+V";
+#[cfg(target_os = "macos")]
+pub const DEFAULT_SHOT: &str = "Cmd+Shift+S";
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT_SHOT: &str = "Ctrl+Shift+S";
+#[cfg(target_os = "macos")]
+pub const DEFAULT_OCR: &str = "Cmd+Shift+T";
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT_OCR: &str = "Ctrl+Shift+T";
 
 pub fn get(conn: &Connection, key: &str) -> AppResult<Option<String>> {
     let value = conn
-        .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0))
+        .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+            row.get(0)
+        })
         .ok();
     Ok(value)
 }
@@ -113,11 +127,19 @@ pub fn view(conn: &Connection, launch_at_startup: bool) -> AppResult<SettingsVie
 }
 
 pub fn store_preferences(conn: &Connection, draft: &SettingsDraft) -> AppResult<()> {
-    set(conn, KEEP_TRAY, if draft.keep_in_tray { "true" } else { "false" })?;
+    set(
+        conn,
+        KEEP_TRAY,
+        if draft.keep_in_tray { "true" } else { "false" },
+    )?;
     set(
         conn,
         CLIP_PAUSED,
-        if draft.clipboard_paused { "true" } else { "false" },
+        if draft.clipboard_paused {
+            "true"
+        } else {
+            "false"
+        },
     )?;
     set(
         conn,
@@ -132,12 +154,22 @@ pub fn store_preferences(conn: &Connection, draft: &SettingsDraft) -> AppResult<
     set(
         conn,
         EXPANDER_PAUSED,
-        if draft.expander_paused { "true" } else { "false" },
+        if draft.expander_paused {
+            "true"
+        } else {
+            "false"
+        },
     )?;
     Ok(())
 }
 
-pub fn store_hotkeys(conn: &Connection, launcher: &str, clipboard: &str, shot: &str, ocr: &str) -> AppResult<()> {
+pub fn store_hotkeys(
+    conn: &Connection,
+    launcher: &str,
+    clipboard: &str,
+    shot: &str,
+    ocr: &str,
+) -> AppResult<()> {
     set(conn, LAUNCHER_HOTKEY, launcher)?;
     set(conn, CLIPBOARD_HOTKEY, clipboard)?;
     set(conn, SHOT_HOTKEY, shot)?;

@@ -160,6 +160,11 @@ pub fn begin_capture(app: AppHandle) -> AppResult<()> {
 }
 
 pub fn begin_overlay(app: &AppHandle, mode: &str) -> AppResult<()> {
+    #[cfg(target_os = "macos")]
+    if let Err(message) = crate::macos::ensure_screen_recording() {
+        let _ = app.emit("onekit-toast", message.clone());
+        return Err(fail(message));
+    }
     hide_for_capture(app);
     let opened = shield("Screen capture", || open_capture_windows(app, mode));
     if let Err(err) = opened {
@@ -172,7 +177,8 @@ pub fn begin_overlay(app: &AppHandle, mode: &str) -> AppResult<()> {
 
 fn open_capture_windows(app: &AppHandle, mode: &str) -> AppResult<()> {
     close_captures(app);
-    let monitors = xcap::Monitor::all().map_err(|err| fail(format!("Could not list monitors: {err}")))?;
+    let monitors =
+        xcap::Monitor::all().map_err(|err| fail(format!("Could not list monitors: {err}")))?;
     if monitors.is_empty() {
         return Err(fail("No monitors were found."));
     }
@@ -196,9 +202,8 @@ fn open_capture_windows(app: &AppHandle, mode: &str) -> AppResult<()> {
             "imageHeight": image.height(),
             "mode": mode,
         });
-        let script = format!(
-            "window.__ONEKIT_SURFACE__='capture';window.__ONEKIT_CAPTURE__={payload};"
-        );
+        let script =
+            format!("window.__ONEKIT_SURFACE__='capture';window.__ONEKIT_CAPTURE__={payload};");
         WebviewWindowBuilder::new(
             app,
             format!("capture-{index}"),
@@ -225,7 +230,11 @@ fn open_capture_windows(app: &AppHandle, mode: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn place_overlay(monitor: &xcap::Monitor, image: &RgbaImage, logical: &[tauri::Monitor]) -> (f64, f64, f64, f64) {
+fn place_overlay(
+    monitor: &xcap::Monitor,
+    image: &RgbaImage,
+    logical: &[tauri::Monitor],
+) -> (f64, f64, f64, f64) {
     let px = monitor.x().unwrap_or(0);
     let py = monitor.y().unwrap_or(0);
     let nearest = logical.iter().min_by_key(|item| {
@@ -293,6 +302,8 @@ pub fn capture_region(app: AppHandle, request: RegionRequest) -> AppResult<Strin
 
 #[tauri::command]
 pub fn capture_window_list() -> AppResult<Vec<WindowChoice>> {
+    #[cfg(target_os = "macos")]
+    crate::macos::ensure_screen_recording().map_err(fail)?;
     let windows = shield("Listing windows", || {
         xcap::Window::all().map_err(|err| fail(format!("Could not list windows: {err}")))
     })?;
@@ -324,7 +335,13 @@ pub fn capture_window_list() -> AppResult<Vec<WindowChoice>> {
 
 #[tauri::command]
 pub fn capture_window(app: AppHandle, title: String, app_name: String) -> AppResult<String> {
-    let windows = xcap::Window::all().map_err(|err| fail(format!("Could not list windows: {err}")))?;
+    #[cfg(target_os = "macos")]
+    if let Err(message) = crate::macos::ensure_screen_recording() {
+        let _ = app.emit("onekit-toast", message.clone());
+        return Err(fail(message));
+    }
+    let windows =
+        xcap::Window::all().map_err(|err| fail(format!("Could not list windows: {err}")))?;
     let found = windows.into_iter().find(|window| {
         window.title().ok().as_deref() == Some(title.as_str())
             && (app_name.is_empty() || window.app_name().ok().as_deref() == Some(app_name.as_str()))
@@ -396,7 +413,8 @@ pub fn annotate_export(request: ExportRequest) -> AppResult<String> {
             std::fs::create_dir_all(parent)?;
         }
     }
-    let encoded = if request.format.eq_ignore_ascii_case("jpg") || request.format.eq_ignore_ascii_case("jpeg")
+    let encoded = if request.format.eq_ignore_ascii_case("jpg")
+        || request.format.eq_ignore_ascii_case("jpeg")
     {
         annotate::encode_jpeg(&image, 92)?
     } else {
@@ -419,7 +437,10 @@ pub fn annotate_copy(state: tauri::State<AppState>, png_base64: String) -> AppRe
     let bytes = decode_png_payload(&png_base64)?;
     let image = annotate::decode_image(&bytes)?;
     if let Ok(mut ignore) = state.clipboard_ignore.lock() {
-        *ignore = Some(crate::clipboard_store::content_hash("image", image.as_raw()));
+        *ignore = Some(crate::clipboard_store::content_hash(
+            "image",
+            image.as_raw(),
+        ));
     }
     crate::platform::write_image(&image).map_err(fail)?;
     Ok(())

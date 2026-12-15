@@ -93,8 +93,12 @@ pub fn clipboard_image() -> Result<RgbaImage, String> {
     let image = clipboard
         .get_image()
         .map_err(|_| "The clipboard does not have an image.".to_string())?;
-    RgbaImage::from_raw(image.width as u32, image.height as u32, image.bytes.into_owned())
-        .ok_or_else(|| "The clipboard image could not be read.".to_string())
+    RgbaImage::from_raw(
+        image.width as u32,
+        image.height as u32,
+        image.bytes.into_owned(),
+    )
+    .ok_or_else(|| "The clipboard image could not be read.".to_string())
 }
 
 pub fn open_url(url: &str) -> Result<(), String> {
@@ -105,7 +109,9 @@ pub fn open_url(url: &str) -> Result<(), String> {
     let result = {
         #[cfg(windows)]
         {
-            std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn()
+            std::process::Command::new("cmd")
+                .args(["/C", "start", "", url])
+                .spawn()
         }
         #[cfg(target_os = "macos")]
         {
@@ -116,7 +122,9 @@ pub fn open_url(url: &str) -> Result<(), String> {
             std::process::Command::new("xdg-open").arg(url).spawn()
         }
     };
-    result.map(|_| ()).map_err(|err| format!("Could not open the link: {err}"))
+    result
+        .map(|_| ())
+        .map_err(|err| format!("Could not open the link: {err}"))
 }
 
 /// Skip expansion in OneKit itself, in a password field, and in a window this
@@ -126,7 +134,11 @@ pub fn expander_should_skip() -> bool {
     {
         unsafe { skip_expansion_target() }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::secure_input() || crate::macos::frontmost_is_onekit()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         true
     }
@@ -137,7 +149,11 @@ pub fn replace_typed_text(backspaces: usize, left_arrows: usize) {
     unsafe {
         inject_replacement(backspaces, left_arrows);
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::replace_typed(backspaces, left_arrows);
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = (backspaces, left_arrows);
     }
@@ -159,17 +175,36 @@ pub fn paste_previous(slot: &AtomicIsize) -> bool {
     paste_hwnd(hwnd)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn clipboard_meta() -> (Vec<String>, Option<String>, u64) {
-    (Vec::new(), None, chrono::Utc::now().timestamp_millis() as u64)
+    crate::macos::pasteboard()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn foreground_hwnd() -> isize {
+    crate::macos::frontmost_pid() as isize
+}
+
+#[cfg(target_os = "macos")]
+fn paste_hwnd(pid: isize) -> bool {
+    pid > 0 && crate::macos::paste_into_pid(pid as i32)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn clipboard_meta() -> (Vec<String>, Option<String>, u64) {
+    (
+        Vec::new(),
+        None,
+        chrono::Utc::now().timestamp_millis() as u64,
+    )
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn foreground_hwnd() -> isize {
     0
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn paste_hwnd(_hwnd: isize) -> bool {
     false
 }
@@ -226,7 +261,8 @@ unsafe fn process_name(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<Str
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+        GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW,
+        PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
@@ -249,14 +285,20 @@ unsafe fn process_name(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<Str
     if ok == FALSE || size == 0 {
         return None;
     }
-    Some(OsString::from_wide(&buf[..size as usize]).to_string_lossy().into_owned())
+    Some(
+        OsString::from_wide(&buf[..size as usize])
+            .to_string_lossy()
+            .into_owned(),
+    )
 }
 
 #[cfg(windows)]
 unsafe fn send_paste(hwnd: isize) -> bool {
     use windows_sys::Win32::Foundation::{FALSE, HWND};
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP, VK_CONTROL};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        keybd_event, KEYEVENTF_KEYUP, VK_CONTROL,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetWindowThreadProcessId, SetForegroundWindow,
     };
@@ -289,8 +331,8 @@ unsafe fn skip_expansion_target() -> bool {
         GetCurrentProcessId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetGUIThreadInfo, GetWindowLongW, GetWindowThreadProcessId, ES_PASSWORD,
-        GWL_STYLE, GUITHREADINFO,
+        GetForegroundWindow, GetGUIThreadInfo, GetWindowLongW, GetWindowThreadProcessId,
+        ES_PASSWORD, GUITHREADINFO, GWL_STYLE,
     };
 
     let hwnd = GetForegroundWindow();

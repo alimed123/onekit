@@ -3652,6 +3652,7 @@ version = "0.3.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
+ "cc",
  "chrono",
  "digest 0.10.7",
  "futures-util",
