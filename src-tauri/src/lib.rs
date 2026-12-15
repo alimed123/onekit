@@ -5,11 +5,15 @@ mod cmd;
 mod db;
 mod desktop;
 mod error;
+mod expander;
 mod hotkey;
+mod license;
+mod ocr;
 mod platform;
 mod schedule;
 mod settings;
 mod shot;
+mod snippets;
 mod tools;
 
 use std::sync::atomic::{AtomicBool, AtomicIsize};
@@ -38,6 +42,8 @@ pub fn run() {
             Some(vec!["--tray"]),
         ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -125,6 +131,21 @@ pub fn run() {
             shot::annotate_export,
             shot::annotate_stage,
             shot::annotate_copy,
+            license::license_status,
+            license::license_activate,
+            license::license_deactivate,
+            license::license_refresh,
+            license::license_set_checkout,
+            license::license_open_checkout,
+            ocr::ocr_languages,
+            ocr::ocr_set_language,
+            ocr::begin_ocr,
+            ocr::ocr_region,
+            ocr::ocr_file,
+            ocr::ocr_clipboard,
+            snippets::snippets_list,
+            snippets::snippets_save,
+            snippets::snippets_delete,
         ])
         .run(tauri::generate_context!())
     {

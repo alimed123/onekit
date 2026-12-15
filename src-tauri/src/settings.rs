@@ -7,14 +7,18 @@ use crate::hotkey;
 pub const LAUNCHER_HOTKEY: &str = "hotkey.launcher";
 pub const CLIPBOARD_HOTKEY: &str = "hotkey.clipboard";
 pub const SHOT_HOTKEY: &str = "hotkey.screenshot";
+pub const OCR_HOTKEY: &str = "hotkey.ocr";
 pub const KEEP_TRAY: &str = "tray.keep";
 pub const CLIP_PAUSED: &str = "clipboard.paused";
 pub const CLIP_CAP: &str = "clipboard.cap";
 pub const HOTKEY_ERROR: &str = "hotkey.error";
+pub const UPDATES_AUTO: &str = "updates.auto";
+pub const EXPANDER_PAUSED: &str = "expander.paused";
 
 pub const DEFAULT_LAUNCHER: &str = "Alt+Space";
 pub const DEFAULT_CLIPBOARD: &str = "Ctrl+Shift+V";
 pub const DEFAULT_SHOT: &str = "Ctrl+Shift+S";
+pub const DEFAULT_OCR: &str = "Ctrl+Shift+T";
 
 pub fn get(conn: &Connection, key: &str) -> AppResult<Option<String>> {
     let value = conn
@@ -55,14 +59,18 @@ pub struct SettingsView {
     pub launcher_hotkey: String,
     pub clipboard_hotkey: String,
     pub screenshot_hotkey: String,
+    pub ocr_hotkey: String,
     pub launcher_label: String,
     pub clipboard_label: String,
     pub screenshot_label: String,
+    pub ocr_label: String,
     pub keep_in_tray: bool,
     pub launch_at_startup: bool,
     pub clipboard_paused: bool,
     pub clipboard_cap: i64,
     pub hotkey_error: String,
+    pub updates_auto: bool,
+    pub expander_paused: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -71,28 +79,36 @@ pub struct SettingsDraft {
     pub launcher_hotkey: String,
     pub clipboard_hotkey: String,
     pub screenshot_hotkey: String,
+    pub ocr_hotkey: String,
     pub keep_in_tray: bool,
     pub launch_at_startup: bool,
     pub clipboard_paused: bool,
     pub clipboard_cap: i64,
+    pub updates_auto: bool,
+    pub expander_paused: bool,
 }
 
 pub fn view(conn: &Connection, launch_at_startup: bool) -> AppResult<SettingsView> {
     let launcher_hotkey = hotkey(conn, LAUNCHER_HOTKEY, DEFAULT_LAUNCHER)?;
     let clipboard_hotkey = hotkey(conn, CLIPBOARD_HOTKEY, DEFAULT_CLIPBOARD)?;
     let screenshot_hotkey = hotkey(conn, SHOT_HOTKEY, DEFAULT_SHOT)?;
+    let ocr_hotkey = hotkey(conn, OCR_HOTKEY, DEFAULT_OCR)?;
     Ok(SettingsView {
         launcher_label: hotkey::pretty(&launcher_hotkey),
         clipboard_label: hotkey::pretty(&clipboard_hotkey),
         screenshot_label: hotkey::pretty(&screenshot_hotkey),
+        ocr_label: hotkey::pretty(&ocr_hotkey),
         launcher_hotkey,
         clipboard_hotkey,
         screenshot_hotkey,
+        ocr_hotkey,
         keep_in_tray: flag(conn, KEEP_TRAY, true)?,
         launch_at_startup,
         clipboard_paused: flag(conn, CLIP_PAUSED, false)?,
         clipboard_cap: number(conn, CLIP_CAP, 200)?,
         hotkey_error: get(conn, HOTKEY_ERROR)?.unwrap_or_default(),
+        updates_auto: flag(conn, UPDATES_AUTO, true)?,
+        expander_paused: flag(conn, EXPANDER_PAUSED, false)?,
     })
 }
 
@@ -108,13 +124,24 @@ pub fn store_preferences(conn: &Connection, draft: &SettingsDraft) -> AppResult<
         CLIP_CAP,
         &draft.clipboard_cap.clamp(20, 2_000).to_string(),
     )?;
+    set(
+        conn,
+        UPDATES_AUTO,
+        if draft.updates_auto { "true" } else { "false" },
+    )?;
+    set(
+        conn,
+        EXPANDER_PAUSED,
+        if draft.expander_paused { "true" } else { "false" },
+    )?;
     Ok(())
 }
 
-pub fn store_hotkeys(conn: &Connection, launcher: &str, clipboard: &str, shot: &str) -> AppResult<()> {
+pub fn store_hotkeys(conn: &Connection, launcher: &str, clipboard: &str, shot: &str, ocr: &str) -> AppResult<()> {
     set(conn, LAUNCHER_HOTKEY, launcher)?;
     set(conn, CLIPBOARD_HOTKEY, clipboard)?;
     set(conn, SHOT_HOTKEY, shot)?;
+    set(conn, OCR_HOTKEY, ocr)?;
     Ok(())
 }
 

@@ -5,6 +5,7 @@ interface CapturePayload {
   path: string;
   imageWidth: number;
   imageHeight: number;
+  mode?: string;
 }
 
 interface Window {

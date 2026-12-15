@@ -4,6 +4,7 @@ dist
 *.log
 .vite
 src-tauri/target
+src-tauri/updater.signing.json
 src-tauri/gen
 src-tauri/WixTools
 src-tauri/icons/source.png.bak

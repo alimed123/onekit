@@ -2,7 +2,8 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { api, type Settings as SettingsView } from "../lib/api";
 import { messageOf } from "../lib/format";
 import { useShell } from "../shell";
-import { field, primary } from "../ui";
+import { requestUpdateCheck } from "../updates";
+import { field, primary, quiet } from "../ui";
 
 function chord(event: KeyboardEvent<HTMLInputElement>): string | null {
   if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) return null;
@@ -25,7 +26,7 @@ function chord(event: KeyboardEvent<HTMLInputElement>): string | null {
 }
 
 export function Settings() {
-  const { toast } = useShell();
+  const { toast, go } = useShell();
   const [draft, setDraft] = useState<SettingsView | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -43,7 +44,7 @@ export function Settings() {
     setDraft((current) => (current ? { ...current, ...partial } : current));
   };
 
-  const onChord = (key: "launcherHotkey" | "clipboardHotkey" | "screenshotHotkey") => (event: KeyboardEvent<HTMLInputElement>) => {
+  const onChord = (key: "launcherHotkey" | "clipboardHotkey" | "screenshotHotkey" | "ocrHotkey") => (event: KeyboardEvent<HTMLInputElement>) => {
     event.preventDefault();
     const next = chord(event);
     if (next === null) return;
@@ -70,8 +71,12 @@ export function Settings() {
         launchAtStartup: draft.launchAtStartup,
         clipboardPaused: draft.clipboardPaused,
         clipboardCap: Number(draft.clipboardCap) || 200,
+        updatesAuto: draft.updatesAuto,
+        expanderPaused: draft.expanderPaused,
+        ocrHotkey: draft.ocrHotkey,
       });
       setDraft(next);
+      window.dispatchEvent(new CustomEvent("onekit-updates-auto", { detail: next.updatesAuto }));
       toast("Settings saved.");
     } catch (err) {
       toast(messageOf(err), "err");
@@ -103,6 +108,10 @@ export function Settings() {
         <label className="grid gap-1 text-sm">
           Screenshot
           <input className={field} readOnly value={draft.screenshotHotkey} onFocus={() => void api.suspendHotkeys()} onBlur={resume} onKeyDown={onChord("screenshotHotkey")} />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Screen OCR
+          <input className={field} readOnly value={draft.ocrHotkey} onFocus={() => void api.suspendHotkeys()} onBlur={resume} onKeyDown={onChord("ocrHotkey")} />
         </label>
       </section>
 
@@ -138,6 +147,32 @@ export function Settings() {
           <input className={field} type="number" min={20} max={2000} value={draft.clipboardCap} onChange={(event) => patch({ clipboardCap: Number(event.target.value) })} />
           <span className="text-xs text-faint">Between 20 and 2000. Pinned items are not dropped to make room.</span>
         </label>
+      </section>
+
+      <section className="grid gap-3 rounded-3xl border border-line bg-raised p-4">
+        <h3 className="font-display text-2xl tracking-tight">Text expander</h3>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-1" checked={draft.expanderPaused} onChange={(event) => patch({ expanderPaused: event.target.checked })} />
+          <span>
+            <span className="block">Pause the text expander</span>
+            <span className="text-faint">The same switch is in the tray. Snippets are not expanded while this is on.</span>
+          </span>
+        </label>
+        <button className={quiet} type="button" onClick={() => go("license")}>Open license</button>
+      </section>
+
+      <section className="grid gap-3 rounded-3xl border border-line bg-raised p-4">
+        <h3 className="font-display text-2xl tracking-tight">Updates</h3>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-1" checked={draft.updatesAuto} onChange={(event) => patch({ updatesAuto: event.target.checked })} />
+          <span>
+            <span className="block">Check for updates automatically</span>
+            <span className="text-faint">On startup, then every 6 hours. A newer version shows a banner you can ignore.</span>
+          </span>
+        </label>
+        <div>
+          <button className={quiet} type="button" onClick={() => requestUpdateCheck()}>Check for updates</button>
+        </div>
       </section>
 
       <button className={primary} disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save settings"}</button>

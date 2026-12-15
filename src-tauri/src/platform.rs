@@ -83,6 +83,66 @@ pub fn write_image(image: &RgbaImage) -> Result<(), String> {
         .map_err(|err| err.to_string())
 }
 
+pub fn clipboard_text() -> Option<String> {
+    let mut clipboard = arboard::Clipboard::new().ok()?;
+    clipboard.get_text().ok().map(|text| text.replace('\0', ""))
+}
+
+pub fn clipboard_image() -> Result<RgbaImage, String> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|err| err.to_string())?;
+    let image = clipboard
+        .get_image()
+        .map_err(|_| "The clipboard does not have an image.".to_string())?;
+    RgbaImage::from_raw(image.width as u32, image.height as u32, image.bytes.into_owned())
+        .ok_or_else(|| "The clipboard image could not be read.".to_string())
+}
+
+pub fn open_url(url: &str) -> Result<(), String> {
+    let url = url.trim();
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("That link is not an http address.".into());
+    }
+    let result = {
+        #[cfg(windows)]
+        {
+            std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn()
+        }
+        #[cfg(target_os = "macos")]
+        {
+            std::process::Command::new("open").arg(url).spawn()
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            std::process::Command::new("xdg-open").arg(url).spawn()
+        }
+    };
+    result.map(|_| ()).map_err(|err| format!("Could not open the link: {err}"))
+}
+
+/// Skip expansion in OneKit itself, in a password field, and in a window this
+/// process cannot inspect (often an elevated window).
+pub fn expander_should_skip() -> bool {
+    #[cfg(windows)]
+    {
+        unsafe { skip_expansion_target() }
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
+
+pub fn replace_typed_text(backspaces: usize, left_arrows: usize) {
+    #[cfg(windows)]
+    unsafe {
+        inject_replacement(backspaces, left_arrows);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (backspaces, left_arrows);
+    }
+}
+
 pub fn remember_foreground(slot: &AtomicIsize) {
     slot.store(foreground_hwnd(), Ordering::SeqCst);
 }
@@ -220,4 +280,62 @@ unsafe fn send_paste(hwnd: isize) -> bool {
     keybd_event(b'V', 0, KEYEVENTF_KEYUP, 0);
     keybd_event(control, 0, KEYEVENTF_KEYUP, 0);
     true
+}
+
+#[cfg(windows)]
+unsafe fn skip_expansion_target() -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcessId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetGUIThreadInfo, GetWindowLongW, GetWindowThreadProcessId, ES_PASSWORD,
+        GWL_STYLE, GUITHREADINFO,
+    };
+
+    let hwnd = GetForegroundWindow();
+    if hwnd.is_null() {
+        return true;
+    }
+    let mut pid = 0u32;
+    let thread = GetWindowThreadProcessId(hwnd, &mut pid);
+    if pid == 0 || pid == GetCurrentProcessId() {
+        return true;
+    }
+    let mut info: GUITHREADINFO = std::mem::zeroed();
+    info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+    if GetGUIThreadInfo(thread, &mut info) != FALSE && !info.hwndFocus.is_null() {
+        let style = GetWindowLongW(info.hwndFocus, GWL_STYLE);
+        if style & ES_PASSWORD != 0 {
+            return true;
+        }
+    }
+    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if process.is_null() {
+        return true;
+    }
+    CloseHandle(process);
+    false
+}
+
+#[cfg(windows)]
+unsafe fn inject_replacement(backspaces: usize, left_arrows: usize) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        keybd_event, KEYEVENTF_KEYUP, VK_BACK, VK_CONTROL, VK_LEFT,
+    };
+    let tap = |vk: u16| {
+        let key = vk as u8;
+        keybd_event(key, 0, 0, 0);
+        keybd_event(key, 0, KEYEVENTF_KEYUP, 0);
+    };
+    for _ in 0..backspaces {
+        tap(VK_BACK);
+    }
+    let control = VK_CONTROL as u8;
+    keybd_event(control, 0, 0, 0);
+    tap(b'V' as u16);
+    keybd_event(control, 0, KEYEVENTF_KEYUP, 0);
+    for _ in 0..left_arrows {
+        tap(VK_LEFT);
+    }
 }

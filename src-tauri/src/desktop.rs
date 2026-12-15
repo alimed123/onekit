@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
@@ -13,14 +13,18 @@ use rusqlite::Connection;
 
 use crate::clipboard_store::{self, NewClip};
 use crate::error::{fail, AppResult};
+use crate::expander;
 use crate::hotkey;
+use crate::license;
 use crate::platform;
+use crate::snippets;
 use crate::schedule::{self, ReminderDraft};
 use crate::settings::{self, SettingsDraft, SettingsView};
 use crate::shot;
 use crate::AppState;
 
 static HANDLE: OnceLock<AppHandle> = OnceLock::new();
+static EXPANDER_PAUSE: OnceLock<CheckMenuItem<tauri::Wry>> = OnceLock::new();
 
 fn with_db<T>(app: &AppHandle, f: impl FnOnce(&Connection) -> AppResult<T>) -> AppResult<T> {
     let state = app.state::<AppState>();
@@ -63,6 +67,14 @@ pub fn install(app: &tauri::App) -> AppResult<()> {
         }
     }
     let _ = with_db(&handle, schedule::sync_open_tasks);
+    let _ = with_db(&handle, license::ensure);
+    let _ = with_db(&handle, snippets::seed);
+    let paused = with_db(&handle, |conn| settings::flag(conn, settings::EXPANDER_PAUSED, false)).unwrap_or(false);
+    expander::install(&handle, paused);
+    if let Some(item) = EXPANDER_PAUSE.get() {
+        let _ = item.set_checked(paused);
+    }
+    license::spawn_refresh(handle.clone());
     spawn_watcher(handle.clone());
     spawn_scheduler(handle);
     Ok(())
@@ -73,8 +85,11 @@ fn install_tray(app: &tauri::App) -> AppResult<()> {
     let launcher = MenuItem::with_id(app, "launcher", "Quick launcher", true, None::<&str>)?;
     let clipboard = MenuItem::with_id(app, "clipboard", "Clipboard history", true, None::<&str>)?;
     let shot = MenuItem::with_id(app, "shot", "Take a screenshot", true, None::<&str>)?;
+    let paused = with_db(app.handle(), |conn| settings::flag(conn, settings::EXPANDER_PAUSED, false)).unwrap_or(false);
+    let expander_pause = CheckMenuItem::with_id(app, "expander-pause", "Pause text expander", true, paused, None::<&str>)?;
+    let _ = EXPANDER_PAUSE.set(expander_pause.clone());
     let quit = MenuItem::with_id(app, "quit", "Quit OneKit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &launcher, &clipboard, &shot, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &launcher, &clipboard, &shot, &expander_pause, &quit])?;
     let mut builder = TrayIconBuilder::with_id("onekit")
         .menu(&menu)
         .tooltip("OneKit")
@@ -86,6 +101,7 @@ fn install_tray(app: &tauri::App) -> AppResult<()> {
             "shot" => {
                 let _ = shot::begin_capture(app.clone());
             }
+            "expander-pause" => toggle_expander(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -194,10 +210,13 @@ pub fn register_hotkeys(app: &AppHandle) -> String {
         .unwrap_or_else(|_| settings::DEFAULT_CLIPBOARD.into());
     let shot = settings::hotkey(&conn, settings::SHOT_HOTKEY, settings::DEFAULT_SHOT)
         .unwrap_or_else(|_| settings::DEFAULT_SHOT.into());
+    let ocr = settings::hotkey(&conn, settings::OCR_HOTKEY, settings::DEFAULT_OCR)
+        .unwrap_or_else(|_| settings::DEFAULT_OCR.into());
     let parsed = match hotkey::distinct(&[
         ("Launcher", &launcher),
         ("Clipboard", &clipboard),
         ("Screenshot", &shot),
+        ("OCR", &ocr),
     ]) {
         Ok(values) => values,
         Err(err) => {
@@ -212,6 +231,7 @@ pub fn register_hotkeys(app: &AppHandle) -> String {
         let action = match label.as_str() {
             "Launcher" => "launcher",
             "Clipboard" => "clipboard",
+            "OCR" => "ocr",
             _ => "screenshot",
         };
         let action = action.to_string();
@@ -247,7 +267,21 @@ fn on_hotkey(app: &AppHandle, action: &str) {
         "screenshot" => {
             let _ = shot::begin_capture(app.clone());
         }
+        "ocr" => {
+            let _ = crate::ocr::begin_ocr(app.clone());
+        }
         _ => {}
+    }
+}
+
+fn toggle_expander(app: &AppHandle) {
+    let next = !expander::paused();
+    expander::set_paused(next);
+    let _ = with_db(app, |conn| {
+        settings::set(conn, settings::EXPANDER_PAUSED, if next { "true" } else { "false" })
+    });
+    if let Some(item) = EXPANDER_PAUSE.get() {
+        let _ = item.set_checked(next);
     }
 }
 
@@ -455,21 +489,27 @@ pub fn settings_save(app: AppHandle, draft: SettingsDraft) -> AppResult<Settings
         ("Launcher", &draft.launcher_hotkey),
         ("Clipboard", &draft.clipboard_hotkey),
         ("Screenshot", &draft.screenshot_hotkey),
+        ("OCR", &draft.ocr_hotkey),
     ])
     .map_err(fail)?;
     with_db(&app, |conn| {
         settings::store_preferences(conn, &draft)?;
-        let mut hotkeys = [String::new(), String::new(), String::new()];
+        let mut hotkeys = [String::new(), String::new(), String::new(), String::new()];
         for (label, accel) in &labeled {
             let slot = match label.as_str() {
                 "Launcher" => 0,
                 "Clipboard" => 1,
+                "OCR" => 3,
                 _ => 2,
             };
             hotkeys[slot] = accel.clone();
         }
-        settings::store_hotkeys(conn, &hotkeys[0], &hotkeys[1], &hotkeys[2])
+        settings::store_hotkeys(conn, &hotkeys[0], &hotkeys[1], &hotkeys[2], &hotkeys[3])
     })?;
+    expander::set_paused(draft.expander_paused);
+    if let Some(item) = EXPANDER_PAUSE.get() {
+        let _ = item.set_checked(draft.expander_paused);
+    }
     let auto = app.autolaunch();
     let startup = if draft.launch_at_startup {
         auto.enable()

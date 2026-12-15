@@ -104,6 +104,9 @@ export function ClipboardBoard({
         launchAtStartup: settings.launchAtStartup,
         clipboardPaused: !settings.clipboardPaused,
         clipboardCap: settings.clipboardCap,
+        ocrHotkey: settings.ocrHotkey,
+        updatesAuto: settings.updatesAuto,
+        expanderPaused: settings.expanderPaused,
       });
       setSettings(next);
       toast?.(next.clipboardPaused ? "Clipboard history is paused." : "Clipboard history is watching again.");

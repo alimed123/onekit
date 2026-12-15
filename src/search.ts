@@ -1,4 +1,4 @@
-import { Camera, ListTodo, NotebookPen, type LucideIcon } from "lucide-react";
+import { Camera, ListTodo, NotebookPen, ScanText, type LucideIcon } from "lucide-react";
 import { tools, type ToolId } from "./catalog";
 
 export type Jump = {
@@ -10,6 +10,7 @@ export type Jump = {
   tool?: ToolId;
   action?: string;
   capture?: boolean;
+  ocr?: boolean;
 };
 
 export function jumps(): Jump[] {
@@ -52,6 +53,13 @@ export function jumps(): Jump[] {
       blurb: "Region, window, or the full screen",
       icon: Camera,
       capture: true,
+    },
+    {
+      id: "ocr-screen",
+      label: "OCR",
+      blurb: "ocr — drag a region and copy the text",
+      icon: ScanText,
+      ocr: true,
     },
   ];
   return [...actions, ...fromTools];
