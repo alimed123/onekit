@@ -7,7 +7,11 @@ use tauri_plugin_global_shortcut::{Modifiers, Shortcut};
 pub fn normalize(input: &str) -> Result<String, String> {
     let shortcut = Shortcut::from_str(input.trim()).map_err(|err| err.to_string())?;
     if shortcut.mods.is_empty() {
-        return Err("Use Ctrl, Alt, Shift, or the Windows key together with another key.".into());
+        #[cfg(target_os = "macos")]
+        let hint = "Use Command, Option, Control, or Shift together with another key.";
+        #[cfg(not(target_os = "macos"))]
+        let hint = "Use Ctrl, Alt, Shift, or the Windows key together with another key.";
+        return Err(hint.into());
     }
     Ok(shortcut.to_string())
 }
@@ -21,13 +25,21 @@ pub fn pretty(input: &str) -> String {
         parts.push("Ctrl");
     }
     if shortcut.mods.contains(Modifiers::ALT) {
-        parts.push("Alt");
+        parts.push(if cfg!(target_os = "macos") {
+            "Option"
+        } else {
+            "Alt"
+        });
     }
     if shortcut.mods.contains(Modifiers::SHIFT) {
         parts.push("Shift");
     }
-    if shortcut.mods.contains(Modifiers::SUPER) {
-        parts.push("Win");
+    if shortcut.mods.contains(Modifiers::SUPER) || shortcut.mods.contains(Modifiers::META) {
+        parts.push(if cfg!(target_os = "macos") {
+            "Cmd"
+        } else {
+            "Win"
+        });
     }
     let key = shortcut.key.to_string();
     let key = key.strip_prefix("Key").unwrap_or(&key).to_string();
@@ -60,7 +72,10 @@ mod tests {
 
     #[test]
     fn alt_space_and_ctrl_shift_v_normalize() {
-        assert_eq!(normalize("Alt+Space").unwrap(), normalize("alt+space").unwrap());
+        assert_eq!(
+            normalize("Alt+Space").unwrap(),
+            normalize("alt+space").unwrap()
+        );
         assert!(normalize("Ctrl+Shift+V").is_ok());
         assert!(normalize("V").is_err());
         assert!(pretty("Ctrl+Shift+V").contains("Ctrl"));
@@ -84,5 +99,16 @@ mod tests {
             ("OCR", "Ctrl+Shift+T"),
         ])
         .is_ok());
+        assert!(distinct(&[
+            ("Launcher", "Option+Space"),
+            ("Clipboard", "Cmd+Shift+V"),
+            ("Screenshot", "Cmd+Shift+S"),
+            ("OCR", "Command+Shift+T"),
+        ])
+        .is_ok());
+        assert_eq!(
+            normalize("Cmd+Shift+V").unwrap(),
+            normalize("Command+Shift+V").unwrap()
+        );
     }
 }

@@ -8,6 +8,8 @@ mod error;
 mod expander;
 mod hotkey;
 mod license;
+#[cfg(target_os = "macos")]
+mod macos;
 mod ocr;
 mod platform;
 mod schedule;

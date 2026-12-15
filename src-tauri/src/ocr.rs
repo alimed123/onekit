@@ -54,7 +54,8 @@ pub fn ocr_file(app: AppHandle, path: String) -> AppResult<String> {
     if !source.is_file() {
         return Err(fail("Choose an image file."));
     }
-    let bytes = std::fs::read(&source).map_err(|err| fail(format!("Could not read that image: {err}")))?;
+    let bytes =
+        std::fs::read(&source).map_err(|err| fail(format!("Could not read that image: {err}")))?;
     finish(&app, &bytes)
 }
 
@@ -83,7 +84,10 @@ fn finish(app: &AppHandle, bytes: &[u8]) -> AppResult<String> {
 }
 
 fn with_saved(app: &AppHandle) -> String {
-    with_db(app, |conn| settings::get(conn, LANGUAGE).map(|value| value.unwrap_or_default())).unwrap_or_default()
+    with_db(app, |conn| {
+        settings::get(conn, LANGUAGE).map(|value| value.unwrap_or_default())
+    })
+    .unwrap_or_default()
 }
 
 fn require_pro(app: &AppHandle) -> AppResult<()> {
@@ -97,7 +101,10 @@ fn require_pro(app: &AppHandle) -> AppResult<()> {
     }
 }
 
-fn with_db<T>(app: &AppHandle, f: impl FnOnce(&rusqlite::Connection) -> AppResult<T>) -> AppResult<T> {
+fn with_db<T>(
+    app: &AppHandle,
+    f: impl FnOnce(&rusqlite::Connection) -> AppResult<T>,
+) -> AppResult<T> {
     let state = app.state::<AppState>();
     let conn = state
         .db
@@ -116,8 +123,14 @@ fn languages() -> Result<Vec<OcrLanguage>, String> {
     for index in 0..count {
         let language: Language = list.GetAt(index).map_err(|err| err.to_string())?;
         out.push(OcrLanguage {
-            tag: language.LanguageTag().map_err(|err| err.to_string())?.to_string_lossy(),
-            name: language.DisplayName().map_err(|err| err.to_string())?.to_string_lossy(),
+            tag: language
+                .LanguageTag()
+                .map_err(|err| err.to_string())?
+                .to_string_lossy(),
+            name: language
+                .DisplayName()
+                .map_err(|err| err.to_string())?
+                .to_string_lossy(),
         });
     }
     Ok(out)
@@ -135,7 +148,11 @@ fn recognize_png(bytes: &[u8], tag: &str) -> Result<String, String> {
     let output = stream.GetOutputStreamAt(0).map_err(|err| err.to_string())?;
     let writer = DataWriter::CreateDataWriter(&output).map_err(|err| err.to_string())?;
     writer.WriteBytes(bytes).map_err(|err| err.to_string())?;
-    writer.StoreAsync().map_err(|err| err.to_string())?.join().map_err(|err| err.to_string())?;
+    writer
+        .StoreAsync()
+        .map_err(|err| err.to_string())?
+        .join()
+        .map_err(|err| err.to_string())?;
     writer.DetachStream().map_err(|err| err.to_string())?;
     let _ = output;
     stream.Seek(0).map_err(|err| err.to_string())?;
@@ -151,7 +168,8 @@ fn recognize_png(bytes: &[u8], tag: &str) -> Result<String, String> {
     let engine = if tag.is_empty() {
         OcrEngine::TryCreateFromUserProfileLanguages()
     } else {
-        let language = Language::CreateLanguage(&HSTRING::from(tag)).map_err(|err| err.to_string())?;
+        let language =
+            Language::CreateLanguage(&HSTRING::from(tag)).map_err(|err| err.to_string())?;
         OcrEngine::TryCreateFromLanguage(&language)
     }
     .map_err(|err| err.to_string())?;
@@ -165,14 +183,36 @@ fn recognize_png(bytes: &[u8], tag: &str) -> Result<String, String> {
     let mut text = Vec::new();
     for index in 0..count {
         let line = lines.GetAt(index).map_err(|err| err.to_string())?;
-        text.push(line.Text().map_err(|err| err.to_string())?.to_string_lossy());
+        text.push(
+            line.Text()
+                .map_err(|err| err.to_string())?
+                .to_string_lossy(),
+        );
     }
     Ok(text.join("\n"))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn languages() -> Result<Vec<OcrLanguage>, String> {
-    match std::process::Command::new("tesseract").arg("--list-langs").output() {
+    crate::macos::ocr_languages().map(|items| {
+        items
+            .into_iter()
+            .map(|(tag, name)| OcrLanguage { tag, name })
+            .collect()
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn recognize_png(bytes: &[u8], tag: &str) -> Result<String, String> {
+    crate::macos::ocr_png(bytes, tag)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn languages() -> Result<Vec<OcrLanguage>, String> {
+    match std::process::Command::new("tesseract")
+        .arg("--list-langs")
+        .output()
+    {
         Ok(output) => {
             let listing = String::from_utf8_lossy(&output.stdout);
             let mut out = Vec::new();
@@ -198,7 +238,7 @@ fn languages() -> Result<Vec<OcrLanguage>, String> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn recognize_png(bytes: &[u8], tag: &str) -> Result<String, String> {
     let path = std::env::temp_dir().join(format!("onekit-ocr-{}.png", uuid::Uuid::new_v4()));
     std::fs::write(&path, bytes).map_err(|err| err.to_string())?;

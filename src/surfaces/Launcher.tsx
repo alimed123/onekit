@@ -153,7 +153,7 @@ export function Launcher() {
             );
           })}
         </ul>
-        <div className="border-t border-line px-4 py-2 text-[11px] text-faint">Esc closes · Alt Space from anywhere</div>
+        <div className="border-t border-line px-4 py-2 text-[11px] text-faint">Esc closes · {/Mac/i.test(navigator.userAgent) ? "Option Space" : "Alt Space"} from anywhere</div>
       </div>
     </div>
   );

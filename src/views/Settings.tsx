@@ -5,11 +5,19 @@ import { useShell } from "../shell";
 import { requestUpdateCheck } from "../updates";
 import { field, primary, quiet } from "../ui";
 
+function macOs(): boolean {
+  return /Mac/i.test(navigator.userAgent);
+}
+
 function chord(event: KeyboardEvent<HTMLInputElement>): string | null {
   if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) return null;
+  const mac = macOs();
   const parts: string[] = [];
-  if (event.ctrlKey || event.metaKey) parts.push("Ctrl");
-  if (event.altKey) parts.push("Alt");
+  if (mac && event.metaKey) parts.push("Cmd");
+  if (mac && event.ctrlKey) parts.push("Ctrl");
+  if (!mac && event.ctrlKey) parts.push("Ctrl");
+  if (!mac && event.metaKey) parts.push("Win");
+  if (event.altKey) parts.push(mac ? "Option" : "Alt");
   if (event.shiftKey) parts.push("Shift");
   const named: Record<string, string> = {
     " ": "Space",
@@ -49,7 +57,7 @@ export function Settings() {
     const next = chord(event);
     if (next === null) return;
     if (!next) {
-      toast("Add Alt, Ctrl, or Shift. A bare key would get in the way of typing.", "err");
+      toast(macOs() ? "Add Command, Option, Control, or Shift. A bare key would get in the way of typing." : "Add Alt, Ctrl, or Shift. A bare key would get in the way of typing.", "err");
       return;
     }
     patch({ [key]: next });
@@ -128,7 +136,7 @@ export function Settings() {
           <input type="checkbox" className="mt-1" checked={draft.launchAtStartup} onChange={(event) => patch({ launchAtStartup: event.target.checked })} />
           <span>
             <span className="block">Launch on startup</span>
-            <span className="text-faint">Optional. OneKit starts hidden in the tray.</span>
+            <span className="text-faint">Optional. OneKit starts hidden in the tray. On macOS this is a login item.</span>
           </span>
         </label>
       </section>

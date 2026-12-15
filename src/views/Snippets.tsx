@@ -70,7 +70,7 @@ export function Snippets() {
       <section className="grid gap-3 rounded-3xl border border-line bg-raised p-4">
         <h3 className="font-display text-2xl tracking-tight">{draft.id ? "Edit snippet" : "New snippet"}</h3>
         <p className="text-sm text-muted">
-          Variables: {"{date}"}, {"{time}"}, {"{clipboard}"}, {"{cursor}"}. Pause from the tray menu when you are typing a password or into an elevated window.
+          Variables: {"{date}"}, {"{time}"}, {"{clipboard}"}, {"{cursor}"}. Pause from the tray menu when you are typing a password. On macOS, OneKit also skips secure input fields once Accessibility is allowed.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">

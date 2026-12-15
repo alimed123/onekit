@@ -2,7 +2,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use chrono::Local;
+#[cfg(target_os = "macos")]
+use tauri::Emitter;
 use tauri::{AppHandle, Manager};
+#[cfg(target_os = "macos")]
+use tauri_plugin_notification::NotificationExt;
 
 use crate::clipboard_store::content_hash;
 use crate::platform;
@@ -28,11 +32,43 @@ pub fn install(app: &AppHandle, paused: bool) {
 }
 
 fn start_hook() {
+    #[cfg(target_os = "macos")]
+    {
+        std::thread::spawn(|| {
+            let mut asked = false;
+            loop {
+                if crate::macos::accessibility(false) {
+                    crate::macos::run_key_tap();
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    continue;
+                }
+                if !asked {
+                    asked = true;
+                    let _ = crate::macos::accessibility(true);
+                    crate::macos::open_privacy("Privacy_Accessibility");
+                    if let Some(app) = APP.get() {
+                        let _ = app
+                            .notification()
+                            .builder()
+                            .title("Accessibility needed for snippets")
+                            .body("Turn on OneKit under Privacy & Security, Accessibility. Snippets start once that switch is on.")
+                            .show();
+                        let _ = app.emit(
+                            "onekit-toast",
+                            "OneKit needs Accessibility to expand snippets. System Settings is open on that page.",
+                        );
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+        });
+    }
     #[cfg(windows)]
     {
         std::thread::spawn(|| unsafe {
             use windows_sys::Win32::UI::WindowsAndMessaging::{
-                DispatchMessageW, GetMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, MSG,
+                DispatchMessageW, GetMessageW, SetWindowsHookExW, UnhookWindowsHookEx, MSG,
+                WH_KEYBOARD_LL,
             };
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), std::ptr::null_mut(), 0);
             if hook.is_null() {
@@ -71,8 +107,8 @@ unsafe extern "system" fn hook_proc(
 #[cfg(windows)]
 fn on_key(vk: u32, scan: u32) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetKeyboardState, ToUnicode, VK_BACK, VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LWIN,
-        VK_MENU, VK_RCONTROL, VK_RETURN, VK_RMENU, VK_RWIN, VK_TAB,
+        GetKeyboardState, ToUnicode, VK_BACK, VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_LMENU,
+        VK_LWIN, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RMENU, VK_RWIN, VK_TAB,
     };
     if paused() || platform::expander_should_skip() {
         if let Ok(mut buffer) = BUFFER.lock() {
@@ -85,12 +121,24 @@ fn on_key(vk: u32, scan: u32) {
         let _ = GetKeyboardState(state.as_mut_ptr());
     }
     let held = |key: u16| state.get(key as usize).copied().unwrap_or(0) & 0x80 != 0;
-    let command = held(VK_CONTROL) || held(VK_LCONTROL) || held(VK_RCONTROL) || held(VK_MENU) || held(VK_LMENU) || held(VK_RMENU) || held(VK_LWIN) || held(VK_RWIN);
+    let command = held(VK_CONTROL)
+        || held(VK_LCONTROL)
+        || held(VK_RCONTROL)
+        || held(VK_MENU)
+        || held(VK_LMENU)
+        || held(VK_RMENU)
+        || held(VK_LWIN)
+        || held(VK_RWIN);
     let mut buffer = match BUFFER.lock() {
         Ok(guard) => guard,
         Err(poison) => poison.into_inner(),
     };
-    if command || vk == VK_ESCAPE as u32 || vk == VK_RETURN as u32 || vk == VK_TAB as u32 || matches!(vk, 0x25..=0x28) {
+    if command
+        || vk == VK_ESCAPE as u32
+        || vk == VK_RETURN as u32
+        || vk == VK_TAB as u32
+        || matches!(vk, 0x25..=0x28)
+    {
         buffer.clear();
         return;
     }
@@ -123,7 +171,51 @@ fn on_key(vk: u32, scan: u32) {
     consider(&snapshot);
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(target_os = "macos")]
+pub fn on_mac_key(text: &str, keycode: u16, flags: u64, pid: i32) {
+    if pid == std::process::id() as i32 {
+        return;
+    }
+    const CONTROL: u64 = 0x0004_0000;
+    const OPTION: u64 = 0x0008_0000;
+    const COMMAND: u64 = 0x0010_0000;
+    const DELETE: u16 = 51;
+    const RETURN: u16 = 36;
+    const TAB: u16 = 48;
+    const ESCAPE: u16 = 53;
+    if paused() || platform::expander_should_skip() {
+        if let Ok(mut buffer) = BUFFER.lock() {
+            buffer.clear();
+        }
+        return;
+    }
+    let mut buffer = match BUFFER.lock() {
+        Ok(guard) => guard,
+        Err(poison) => poison.into_inner(),
+    };
+    let command = flags & (CONTROL | OPTION | COMMAND) != 0;
+    if command || matches!(keycode, ESCAPE | RETURN | TAB | 123 | 124 | 125 | 126) {
+        buffer.clear();
+        return;
+    }
+    if keycode == DELETE {
+        buffer.pop();
+        return;
+    }
+    if text.is_empty() || text.chars().any(|ch| ch.is_control()) {
+        return;
+    }
+    buffer.push_str(text);
+    if buffer.chars().count() > 64 {
+        let extra = buffer.chars().count() - 64;
+        *buffer = buffer.chars().skip(extra).collect();
+    }
+    let snapshot = buffer.clone();
+    drop(buffer);
+    consider(&snapshot);
+}
+
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 fn consider(buffer: &str) {
     if paused() {
         return;

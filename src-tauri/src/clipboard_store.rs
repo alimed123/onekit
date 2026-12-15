@@ -24,14 +24,25 @@ const PASSWORD_PROCESSES: &[&str] = &[
     "gopass",
     "passbolt",
     "bw.exe",
+    "keychain access",
+    "keychainaccess",
 ];
 
-/// Windows password managers mark the clipboard with this format so the system
-/// history ignores it. OneKit honors the same mark, and also skips a clipboard
-/// whose owner process name is a known password manager.
+/// Windows password managers mark the clipboard with
+/// `ExcludeClipboardContentFromMonitorProcessing`. macOS password managers,
+/// including 1Password, Bitwarden, and Keychain Access, mark it with the
+/// NSPasteboard types `org.nspasteboard.ConcealedType` and
+/// `org.nspasteboard.TransientType`, and sometimes name themselves in
+/// `org.nspasteboard.source`.
 pub fn should_skip(formats: &[String], owner_exe: Option<&str>) -> bool {
     if formats.iter().any(|format| {
-        format.eq_ignore_ascii_case("ExcludeClipboardContentFromMonitorProcessing")
+        let lower = format.to_ascii_lowercase();
+        lower == "excludeclipboardcontentfrommonitorprocessing"
+            || lower == "org.nspasteboard.concealedtype"
+            || lower == "org.nspasteboard.transienttype"
+            || lower.contains("1password")
+            || lower.contains("bitwarden")
+            || lower.contains("agilebits")
     }) {
         return true;
     }
@@ -71,7 +82,11 @@ fn preview_of(kind: &str, text: Option<&str>) -> String {
     if kind == "image" {
         return "Image".into();
     }
-    let flat = text.unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
+    let flat = text
+        .unwrap_or("")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     let mut chars = flat.chars();
     let head: String = chars.by_ref().take(180).collect();
     if chars.next().is_some() {
@@ -174,7 +189,8 @@ pub fn insert_item(conn: &Connection, item: NewClip, cap: i64) -> AppResult<Opti
 /// Drop the oldest unpinned rows past `cap`. Pinned rows stay. Returns image paths to delete.
 pub fn enforce_cap(conn: &Connection, cap: i64) -> AppResult<Vec<String>> {
     let cap = cap.max(1);
-    let total: i64 = conn.query_row("SELECT COUNT(*) FROM clipboard_items", [], |row| row.get(0))?;
+    let total: i64 =
+        conn.query_row("SELECT COUNT(*) FROM clipboard_items", [], |row| row.get(0))?;
     if total <= cap {
         return Ok(Vec::new());
     }
@@ -182,7 +198,9 @@ pub fn enforce_cap(conn: &Connection, cap: i64) -> AppResult<Vec<String>> {
     let mut stmt = conn.prepare(
         "SELECT id, image_path FROM clipboard_items WHERE pinned = 0 ORDER BY created_at ASC LIMIT ?1",
     )?;
-    let rows = stmt.query_map([extra], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)))?;
+    let rows = stmt.query_map([extra], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+    })?;
     let mut doomed = Vec::new();
     for row in rows {
         doomed.push(row?);
@@ -222,8 +240,9 @@ pub fn delete_item(conn: &Connection, id: &str) -> AppResult<Option<String>> {
 }
 
 pub fn clear_unpinned(conn: &Connection) -> AppResult<Vec<String>> {
-    let mut stmt =
-        conn.prepare("SELECT image_path FROM clipboard_items WHERE pinned = 0 AND image_path IS NOT NULL")?;
+    let mut stmt = conn.prepare(
+        "SELECT image_path FROM clipboard_items WHERE pinned = 0 AND image_path IS NOT NULL",
+    )?;
     let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
     let mut paths = Vec::new();
     for row in rows {
@@ -258,7 +277,12 @@ mod tests {
         }
         let items = list_items(&conn, "").unwrap();
         for (index, item) in items.iter().enumerate() {
-            let stamp = item.text.as_deref().and_then(|text| text.rsplit('-').next()).and_then(|n| n.parse::<i64>().ok()).unwrap_or(index as i64);
+            let stamp = item
+                .text
+                .as_deref()
+                .and_then(|text| text.rsplit('-').next())
+                .and_then(|n| n.parse::<i64>().ok())
+                .unwrap_or(index as i64);
             conn.execute(
                 "UPDATE clipboard_items SET created_at = ?2 WHERE id = ?1",
                 params![item.id, stamp],
@@ -271,8 +295,12 @@ mod tests {
         assert!(removed.is_empty());
         let left = list_items(&conn, "").unwrap();
         assert_eq!(left.len(), 3);
-        assert!(left.iter().any(|item| item.pinned && item.text.as_deref() == Some("item-0")));
-        assert!(left.iter().all(|item| item.text.as_deref() != Some("item-1")));
+        assert!(left
+            .iter()
+            .any(|item| item.pinned && item.text.as_deref() == Some("item-0")));
+        assert!(left
+            .iter()
+            .all(|item| item.text.as_deref() != Some("item-1")));
     }
 
     #[test]
@@ -305,9 +333,26 @@ mod tests {
             &["ExcludeClipboardContentFromMonitorProcessing".into()],
             None
         ));
-        assert!(should_skip(&[], Some(r"C:\Program Files\Bitwarden\bitwarden.exe")));
+        assert!(should_skip(
+            &[],
+            Some(r"C:\Program Files\Bitwarden\bitwarden.exe")
+        ));
         assert!(should_skip(&[], Some("/usr/bin/keepassxc")));
-        assert!(!should_skip(&["CF_UNICODETEXT".into()], Some("notepad.exe")));
+        assert!(!should_skip(
+            &["CF_UNICODETEXT".into()],
+            Some("notepad.exe")
+        ));
         assert!(!should_skip(&[], Some("Code.exe")));
+        assert!(should_skip(
+            &["org.nspasteboard.ConcealedType".into()],
+            None
+        ));
+        assert!(should_skip(
+            &["org.nspasteboard.TransientType".into()],
+            None
+        ));
+        assert!(should_skip(&[], Some("1Password")));
+        assert!(should_skip(&[], Some("Bitwarden")));
+        assert!(should_skip(&[], Some("Keychain Access")));
     }
 }

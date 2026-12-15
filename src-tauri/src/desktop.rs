@@ -17,10 +17,10 @@ use crate::expander;
 use crate::hotkey;
 use crate::license;
 use crate::platform;
-use crate::snippets;
 use crate::schedule::{self, ReminderDraft};
 use crate::settings::{self, SettingsDraft, SettingsView};
 use crate::shot;
+use crate::snippets;
 use crate::AppState;
 
 static HANDLE: OnceLock<AppHandle> = OnceLock::new();
@@ -69,7 +69,10 @@ pub fn install(app: &tauri::App) -> AppResult<()> {
     let _ = with_db(&handle, schedule::sync_open_tasks);
     let _ = with_db(&handle, license::ensure);
     let _ = with_db(&handle, snippets::seed);
-    let paused = with_db(&handle, |conn| settings::flag(conn, settings::EXPANDER_PAUSED, false)).unwrap_or(false);
+    let paused = with_db(&handle, |conn| {
+        settings::flag(conn, settings::EXPANDER_PAUSED, false)
+    })
+    .unwrap_or(false);
     expander::install(&handle, paused);
     if let Some(item) = EXPANDER_PAUSE.get() {
         let _ = item.set_checked(paused);
@@ -85,11 +88,24 @@ fn install_tray(app: &tauri::App) -> AppResult<()> {
     let launcher = MenuItem::with_id(app, "launcher", "Quick launcher", true, None::<&str>)?;
     let clipboard = MenuItem::with_id(app, "clipboard", "Clipboard history", true, None::<&str>)?;
     let shot = MenuItem::with_id(app, "shot", "Take a screenshot", true, None::<&str>)?;
-    let paused = with_db(app.handle(), |conn| settings::flag(conn, settings::EXPANDER_PAUSED, false)).unwrap_or(false);
-    let expander_pause = CheckMenuItem::with_id(app, "expander-pause", "Pause text expander", true, paused, None::<&str>)?;
+    let paused = with_db(app.handle(), |conn| {
+        settings::flag(conn, settings::EXPANDER_PAUSED, false)
+    })
+    .unwrap_or(false);
+    let expander_pause = CheckMenuItem::with_id(
+        app,
+        "expander-pause",
+        "Pause text expander",
+        true,
+        paused,
+        None::<&str>,
+    )?;
     let _ = EXPANDER_PAUSE.set(expander_pause.clone());
     let quit = MenuItem::with_id(app, "quit", "Quit OneKit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &launcher, &clipboard, &shot, &expander_pause, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[&show, &launcher, &clipboard, &shot, &expander_pause, &quit],
+    )?;
     let mut builder = TrayIconBuilder::with_id("onekit")
         .menu(&menu)
         .tooltip("OneKit")
@@ -115,6 +131,12 @@ fn install_tray(app: &tauri::App) -> AppResult<()> {
                 show_main(tray.app_handle());
             }
         });
+    #[cfg(target_os = "macos")]
+    if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))
+    {
+        builder = builder.icon(icon).icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
@@ -131,7 +153,10 @@ fn install_close_behavior(app: &AppHandle) {
     let handle = app.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
-            let keep = with_db(&handle, |conn| settings::flag(conn, settings::KEEP_TRAY, true)).unwrap_or(true);
+            let keep = with_db(&handle, |conn| {
+                settings::flag(conn, settings::KEEP_TRAY, true)
+            })
+            .unwrap_or(true);
             if keep {
                 api.prevent_close();
                 if let Some(window) = handle.get_webview_window("main") {
@@ -159,10 +184,12 @@ fn install_notifications(app: &AppHandle) -> AppResult<()> {
                 return;
             };
             let Some(id) = performed.notification().and_then(|note| {
-                note.extra().get("reminderId").and_then(|value| match value {
-                    serde_json::Value::String(text) => Some(text.clone()),
-                    other => Some(other.to_string()),
-                })
+                note.extra()
+                    .get("reminderId")
+                    .and_then(|value| match value {
+                        serde_json::Value::String(text) => Some(text.clone()),
+                        other => Some(other.to_string()),
+                    })
             }) else {
                 return;
             };
@@ -206,8 +233,12 @@ pub fn register_hotkeys(app: &AppHandle) -> String {
     };
     let launcher = settings::hotkey(&conn, settings::LAUNCHER_HOTKEY, settings::DEFAULT_LAUNCHER)
         .unwrap_or_else(|_| settings::DEFAULT_LAUNCHER.into());
-    let clipboard = settings::hotkey(&conn, settings::CLIPBOARD_HOTKEY, settings::DEFAULT_CLIPBOARD)
-        .unwrap_or_else(|_| settings::DEFAULT_CLIPBOARD.into());
+    let clipboard = settings::hotkey(
+        &conn,
+        settings::CLIPBOARD_HOTKEY,
+        settings::DEFAULT_CLIPBOARD,
+    )
+    .unwrap_or_else(|_| settings::DEFAULT_CLIPBOARD.into());
     let shot = settings::hotkey(&conn, settings::SHOT_HOTKEY, settings::DEFAULT_SHOT)
         .unwrap_or_else(|_| settings::DEFAULT_SHOT.into());
     let ocr = settings::hotkey(&conn, settings::OCR_HOTKEY, settings::DEFAULT_OCR)
@@ -235,12 +266,15 @@ pub fn register_hotkeys(app: &AppHandle) -> String {
             _ => "screenshot",
         };
         let action = action.to_string();
-        if let Err(err) = app.global_shortcut().on_shortcut(accel.as_str(), move |app, _, event| {
-            if event.state != ShortcutState::Pressed {
-                return;
-            }
-            on_hotkey(app, &action);
-        }) {
+        if let Err(err) = app
+            .global_shortcut()
+            .on_shortcut(accel.as_str(), move |app, _, event| {
+                if event.state != ShortcutState::Pressed {
+                    return;
+                }
+                on_hotkey(app, &action);
+            })
+        {
             errors.push(format!(
                 "{label} ({}) could not be registered: {err}",
                 hotkey::pretty(&accel)
@@ -278,7 +312,11 @@ fn toggle_expander(app: &AppHandle) {
     let next = !expander::paused();
     expander::set_paused(next);
     let _ = with_db(app, |conn| {
-        settings::set(conn, settings::EXPANDER_PAUSED, if next { "true" } else { "false" })
+        settings::set(
+            conn,
+            settings::EXPANDER_PAUSED,
+            if next { "true" } else { "false" },
+        )
     });
     if let Some(item) = EXPANDER_PAUSE.get() {
         let _ = item.set_checked(next);
@@ -568,7 +606,11 @@ pub struct NavRequest {
 }
 
 #[tauri::command]
-pub fn surface_navigate(app: AppHandle, window: tauri::Window, request: NavRequest) -> AppResult<()> {
+pub fn surface_navigate(
+    app: AppHandle,
+    window: tauri::Window,
+    request: NavRequest,
+) -> AppResult<()> {
     show_main(&app);
     app.emit(
         "onekit-nav",
@@ -615,7 +657,9 @@ pub fn clipboard_clear(app: AppHandle) -> AppResult<()> {
 
 #[tauri::command]
 pub fn clipboard_preview(app: AppHandle, id: String) -> AppResult<String> {
-    let path = with_db(&app, |conn| Ok(clipboard_store::get_item(conn, &id)?.image_path))?;
+    let path = with_db(&app, |conn| {
+        Ok(clipboard_store::get_item(conn, &id)?.image_path)
+    })?;
     let Some(path) = path else {
         return Ok(String::new());
     };
@@ -654,6 +698,8 @@ pub fn clipboard_paste(app: AppHandle, id: String) -> AppResult<PasteResult> {
     }
     let message = if pasted {
         "Copied and pasted into the previous window.".into()
+    } else if cfg!(target_os = "macos") {
+        "Copied. If it did not land in the previous window, press Cmd+V.".into()
     } else {
         "Copied. If it did not land in the previous window, press Ctrl+V.".into()
     };
