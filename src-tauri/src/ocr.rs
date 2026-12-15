@@ -116,8 +116,8 @@ fn languages() -> Result<Vec<OcrLanguage>, String> {
     for index in 0..count {
         let language: Language = list.GetAt(index).map_err(|err| err.to_string())?;
         out.push(OcrLanguage {
-            tag: language.LanguageTag().map_err(|err| err.to_string())?.to_string(),
-            name: language.DisplayName().map_err(|err| err.to_string())?.to_string(),
+            tag: language.LanguageTag().map_err(|err| err.to_string())?.to_string_lossy(),
+            name: language.DisplayName().map_err(|err| err.to_string())?.to_string_lossy(),
         });
     }
     Ok(out)
@@ -165,7 +165,7 @@ fn recognize_png(bytes: &[u8], tag: &str) -> Result<String, String> {
     let mut text = Vec::new();
     for index in 0..count {
         let line = lines.GetAt(index).map_err(|err| err.to_string())?;
-        text.push(line.Text().map_err(|err| err.to_string())?.to_string());
+        text.push(line.Text().map_err(|err| err.to_string())?.to_string_lossy());
     }
     Ok(text.join("\n"))
 }
