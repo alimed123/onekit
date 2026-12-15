@@ -75,24 +75,53 @@ export type Settings = {
   launcherHotkey: string;
   clipboardHotkey: string;
   screenshotHotkey: string;
+  ocrHotkey: string;
   launcherLabel: string;
   clipboardLabel: string;
   screenshotLabel: string;
+  ocrLabel: string;
   keepInTray: boolean;
   launchAtStartup: boolean;
   clipboardPaused: boolean;
   clipboardCap: number;
   hotkeyError: string;
+  updatesAuto: boolean;
+  expanderPaused: boolean;
 };
 
 export type SettingsDraft = {
   launcherHotkey: string;
   clipboardHotkey: string;
   screenshotHotkey: string;
+  ocrHotkey: string;
   keepInTray: boolean;
   launchAtStartup: boolean;
   clipboardPaused: boolean;
   clipboardCap: number;
+  updatesAuto: boolean;
+  expanderPaused: boolean;
+};
+
+export type LicenseView = {
+  phase: string;
+  label: string;
+  detail: string;
+  daysLeft: number;
+  unlocked: boolean;
+  checkoutUrl: string;
+  maskedKey: string;
+  canDeactivate: boolean;
+};
+
+export type OcrLanguage = { tag: string; name: string };
+
+export type Snippet = {
+  id: string;
+  folder: string;
+  trigger: string;
+  replacement: string;
+  enabled: boolean;
+  updatedAt: number;
 };
 
 export type ClipItem = {
@@ -273,6 +302,35 @@ export const api = {
   doneReminder: (id: string) => call<void>("reminders_done", { id }),
   deleteReminder: (id: string) => call<void>("reminders_delete", { id }),
   beginCapture: () => call<void>("begin_capture"),
+  license: () => call<LicenseView>("license_status"),
+  activateLicense: (key: string) => call<LicenseView>("license_activate", { key }),
+  deactivateLicense: () => call<LicenseView>("license_deactivate"),
+  refreshLicense: () => call<LicenseView>("license_refresh"),
+  setCheckout: (url: string) => call<LicenseView>("license_set_checkout", { url }),
+  openCheckout: () => call<void>("license_open_checkout"),
+  ocrLanguages: () => call<OcrLanguage[]>("ocr_languages"),
+  setOcrLanguage: (tag: string) => call<void>("ocr_set_language", { tag }),
+  beginOcr: () => call<void>("begin_ocr"),
+  ocrRegion: (request: {
+    path: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    viewWidth: number;
+    viewHeight: number;
+  }) => call<string>("ocr_region", { request }),
+  ocrFile: (path: string) => call<string>("ocr_file", { path }),
+  ocrClipboard: () => call<string>("ocr_clipboard"),
+  snippets: () => call<Snippet[]>("snippets_list"),
+  saveSnippet: (draft: {
+    id?: string | null;
+    folder: string;
+    trigger: string;
+    replacement: string;
+    enabled: boolean;
+  }) => call<Snippet>("snippets_save", { draft }),
+  deleteSnippet: (id: string) => call<void>("snippets_delete", { id }),
   cancelCapture: () => call<void>("cancel_capture"),
   captureRegion: (request: {
     path: string;

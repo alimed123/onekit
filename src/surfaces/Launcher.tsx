@@ -48,6 +48,10 @@ export function Launcher() {
         await api.beginCapture();
         return;
       }
+      if (jump.ocr) {
+        await api.beginOcr();
+        return;
+      }
       if (jump.tool) {
         await api.navigate({ tool: jump.tool, action: jump.action ?? "", paths: [] });
       }

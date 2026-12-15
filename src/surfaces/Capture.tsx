@@ -44,19 +44,23 @@ export function Capture() {
     return { width: box?.width ?? window.innerWidth, height: box?.height ?? window.innerHeight };
   };
 
+  const ocr = payload?.mode === "ocr";
+
   const send = async (box: Box) => {
     if (!payload) return;
     const view = viewSize();
+    const request = {
+      path: payload.path,
+      x: Math.round(box.x),
+      y: Math.round(box.y),
+      width: Math.max(1, Math.round(box.w)),
+      height: Math.max(1, Math.round(box.h)),
+      viewWidth: view.width,
+      viewHeight: view.height,
+    };
     try {
-      await api.captureRegion({
-        path: payload.path,
-        x: Math.round(box.x),
-        y: Math.round(box.y),
-        width: Math.max(1, Math.round(box.w)),
-        height: Math.max(1, Math.round(box.h)),
-        viewWidth: view.width,
-        viewHeight: view.height,
-      });
+      if (ocr) await api.ocrRegion(request);
+      else await api.captureRegion(request);
     } catch (err) {
       setNotice(messageOf(err));
     }
@@ -125,15 +129,15 @@ export function Capture() {
         </div>
       ) : null}
       <div className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-3 py-2 text-sm text-white">
-        <span className="px-2 text-white/80">Drag a region · F full screen · Esc cancel</span>
-        <button
+        <span className="px-2 text-white/80">{ocr ? "Drag a region to copy the text · Esc cancel" : "Drag a region · F full screen · Esc cancel"}</span>
+        {ocr ? null : <button
           className="rounded-full bg-white/15 px-3 py-1"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => void takeFull()}
         >
           Full screen
-        </button>
-        <button
+        </button>}
+        {ocr ? null : <button
           className="rounded-full bg-white/15 px-3 py-1"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => {
@@ -141,7 +145,7 @@ export function Capture() {
           }}
         >
           Window
-        </button>
+        </button>}
       </div>
       {windows ? (
         <div

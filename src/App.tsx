@@ -1,12 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { Moon, Search, Sun } from "lucide-react";
+import { Lock, Moon, Search, Sun } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isToolId, shortcutMap, toolById, tools, type ToolId } from "./catalog";
 import { dispatchDrop } from "./lib/dropbus";
 import { api } from "./lib/api";
+import { messageOf } from "./lib/format";
 import { filterJumps } from "./search";
 import { ShellProvider, type ToastTone } from "./shell";
+import { UpdateBanner } from "./updates";
 import { Background } from "./views/Background";
 import { Clipboard } from "./views/Clipboard";
 import { Color } from "./views/Color";
@@ -14,11 +16,14 @@ import { Convert } from "./views/Convert";
 import { Dev } from "./views/Dev";
 import { Focus } from "./views/Focus";
 import { Home } from "./views/Home";
+import { License } from "./views/License";
 import { Notes } from "./views/Notes";
+import { Ocr } from "./views/Ocr";
 import { Pdf } from "./views/Pdf";
 import { Qr } from "./views/Qr";
 import { Reminders } from "./views/Reminders";
 import { Settings } from "./views/Settings";
+import { Snippets } from "./views/Snippets";
 import { Tasks } from "./views/Tasks";
 import { Units } from "./views/Units";
 
@@ -39,6 +44,8 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const [inbox, setInbox] = useState<string[] | null>(null);
   const [action, setAction] = useState<string | null>(null);
+  const [updatesAuto, setUpdatesAuto] = useState(true);
+  const [entitled, setEntitled] = useState(true);
 
   const toast = useCallback((text: string, tone: ToastTone = "ok") => {
     const id = Date.now() + Math.random();
@@ -92,7 +99,15 @@ export function App() {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let alive = true;
-    void getCurrentWebview()
+    let webview;
+    try {
+      webview = getCurrentWebview();
+    } catch {
+      return () => {
+        alive = false;
+      };
+    }
+    void webview
       .onDragDropEvent((event) => {
         if (event.payload.type === "enter") setDragging(true);
         if (event.payload.type === "over") setDragging(true);
@@ -124,23 +139,43 @@ export function App() {
     };
     void listen<string>("onekit-toast", (event) => {
       if (event.payload) toast(event.payload, "err");
-    }).then(keep);
+    }).then(keep).catch(() => undefined);
+    void listen<string>("onekit-note", (event) => {
+      if (event.payload) toast(event.payload);
+    }).then(keep).catch(() => undefined);
     void listen<{ tool: string; action: string; paths: string[] }>("onekit-nav", (event) => {
       if (!isToolId(event.payload.tool)) return;
       go(event.payload.tool, event.payload.paths, event.payload.action || undefined);
-    }).then(keep);
+    }).then(keep).catch(() => undefined);
+    const onAuto = (event: Event) => {
+      const detail = (event as CustomEvent<boolean>).detail;
+      if (typeof detail === "boolean") setUpdatesAuto(detail);
+    };
+    window.addEventListener("onekit-updates-auto", onAuto);
+    const onLicense = (event: Event) => {
+      const detail = (event as CustomEvent<boolean>).detail;
+      if (typeof detail === "boolean") setEntitled(detail);
+    };
+    window.addEventListener("onekit-license", onLicense);
+    void api.license().then((status) => {
+      if (alive) setEntitled(status.unlocked);
+    }).catch(() => undefined);
     void api.settings().then((settings) => {
-      if (alive && settings.hotkeyError) toast(settings.hotkeyError, "err");
+      if (!alive) return;
+      setUpdatesAuto(settings.updatesAuto);
+      if (settings.hotkeyError) toast(settings.hotkeyError, "err");
     }).catch(() => undefined);
     return () => {
       alive = false;
+      window.removeEventListener("onekit-updates-auto", onAuto);
+      window.removeEventListener("onekit-license", onLicense);
       stops.forEach((stop) => stop());
     };
   }, [go, toast]);
 
   const shell = useMemo(
-    () => ({ toast, go, inbox, clearInbox, action, clearAction }),
-    [toast, go, inbox, clearInbox, action, clearAction],
+    () => ({ toast, go, inbox, clearInbox, action, clearAction, entitled }),
+    [toast, go, inbox, clearInbox, action, clearAction, entitled],
   );
   const current = toolById(tool);
   const matches = filterJumps(query);
@@ -151,6 +186,11 @@ export function App() {
     if (jump.capture) {
       setPalette(false);
       void api.beginCapture().catch((err: unknown) => toast(String(err), "err"));
+      return;
+    }
+    if (jump.ocr) {
+      setPalette(false);
+      void api.beginOcr().catch((err: unknown) => toast(messageOf(err), "err"));
       return;
     }
     if (jump.tool) go(jump.tool, undefined, jump.action);
@@ -193,6 +233,7 @@ export function App() {
                     >
                       <Icon size={16} />
                       <span className="flex-1">{item.label}</span>
+                      {item.pro && !entitled ? <Lock size={12} aria-label="Pro" /> : null}
                       {item.shortcut ? <span className="kbd">{item.shortcut}</span> : null}
                     </button>
                   );
@@ -204,6 +245,7 @@ export function App() {
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col">
+          <UpdateBanner auto={updatesAuto} toast={toast} />
           <header className="flex items-start justify-between gap-4 px-7 pb-2 pt-5">
             <div>
               <h1 className="font-display text-[40px] leading-none tracking-tight">{current.title}</h1>
@@ -227,6 +269,9 @@ export function App() {
             {tool === "focus" ? <Focus /> : null}
             {tool === "reminders" ? <Reminders /> : null}
             {tool === "clipboard" ? <Clipboard /> : null}
+            {tool === "ocr" ? <Ocr /> : null}
+            {tool === "snippets" ? <Snippets /> : null}
+            {tool === "license" ? <License /> : null}
             {tool === "settings" ? <Settings /> : null}
           </div>
         </main>

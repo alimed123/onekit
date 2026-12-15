@@ -10,6 +10,7 @@ type ShellApi = {
   clearInbox: () => void;
   action: string | null;
   clearAction: () => void;
+  entitled: boolean;
 };
 
 const ShellContext = createContext<ShellApi | null>(null);
