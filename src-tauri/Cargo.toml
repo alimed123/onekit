@@ -1,6 +1,6 @@
 [package]
 name = "onekit"
-version = "0.2.0"
+version = "0.3.0"
 description = "One lightweight, private desktop app for everyday tools."
 authors = ["Mohamed Ali Saboundji"]
 license = "MIT"

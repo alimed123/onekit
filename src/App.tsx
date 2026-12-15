@@ -200,7 +200,7 @@ export function App() {
               </div>
             ))}
           </nav>
-          <div className="mt-auto px-2 pt-3 text-[11px] text-faint">v0.2.0 · no account</div>
+          <div className="mt-auto px-2 pt-3 text-[11px] text-faint">v0.3.0 · local license</div>
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col">
