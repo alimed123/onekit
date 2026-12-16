@@ -53,6 +53,8 @@ jobs:
         run: pnpm build
 
       - name: Rust tests
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "13.4"
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
   windows-installer:
@@ -117,7 +119,7 @@ jobs:
       - name: Build universal dmg
         env:
           APPLE_SIGNING_IDENTITY: "-"
-          MACOSX_DEPLOYMENT_TARGET: "11.0"
+          MACOSX_DEPLOYMENT_TARGET: "13.4"
         run: pnpm tauri build --target universal-apple-darwin --bundles dmg --config src-tauri/unsigned.json --config src-tauri/macos-adhoc.json
 
       - name: Upload macOS disk image

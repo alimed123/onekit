@@ -23,7 +23,7 @@ An MSI is produced beside the `.exe`. The NSIS installer is the one that stays p
 
 ## Install on macOS
 
-The download is a universal disk image, `OneKit_0.3.0_universal.dmg`, for Apple silicon and Intel. It is the **onekit-macos-dmg** artifact on the pull request's macOS disk image check, and it is attached to the GitHub release after `v0.3.0` is tagged.
+The download is a universal disk image, `OneKit_0.3.0_universal.dmg`, for Apple silicon and Intel. It needs macOS 13.4 or newer. It is the **onekit-macos-dmg** artifact on the pull request's macOS disk image check, and it is attached to the GitHub release after `v0.3.0` is tagged. Cutout runs on Apple silicon. On an Intel Mac the rest of the app still runs, and Cutout says the model runtime is not included.
 
 1. Open the dmg and drag OneKit to Applications.
 2. Pull-request builds are ad-hoc signed, so Gatekeeper says the app is from an unidentified developer, or that it is damaged. Right-click OneKit in Applications, choose **Open**, then **Open** again.
@@ -138,6 +138,7 @@ The Windows NSIS script uses Tauri's per-user install mode. A hook in `src-tauri
 
 ## Limits in 0.3.0
 
+- Cutout on macOS uses the Apple silicon ONNX Runtime, which requires macOS 13.4. An Intel Mac can install the same universal app, and Cutout tells you it needs Apple silicon. Windows and Linux still include the runtime.
 - U²-Net-p is a small model. Fine hair, glass, and busy backgrounds are softer than a large model such as BiRefNet. The weights are the rembg conversion of U²-Net (Apache-2.0 code; the onnx file is from the MIT rembg project). RMBG is not used.
 - AVIF is not in this build. PNG, JPEG, WebP, BMP, GIF, and ICO are.
 - GIF export keeps the first frame. ICO is padded to a square up to 256 px.

@@ -4,10 +4,29 @@
 #import <Foundation/Foundation.h>
 #import <Vision/Vision.h>
 
+#include <mach-o/loader.h>
+#include <stdint.h>
 #include <string.h>
 #include <unistd.h>
 
 extern Boolean IsSecureEventInputEnabled(void);
+
+// Rust links with -nodefaultlibs, so clang_rt.osx is not on the link line.
+// @available and ONNX Runtime's prebuilt Core ML objects call this helper.
+int32_t __isPlatformVersionAtLeast(uint32_t platform, uint32_t major, uint32_t minor,
+                                   uint32_t subminor) {
+  if (platform != PLATFORM_MACOS) {
+    return 1;
+  }
+  NSOperatingSystemVersion current = [[NSProcessInfo processInfo] operatingSystemVersion];
+  if ((uint32_t)current.majorVersion != major) {
+    return (uint32_t)current.majorVersion > major;
+  }
+  if ((uint32_t)current.minorVersion != minor) {
+    return (uint32_t)current.minorVersion > minor;
+  }
+  return (uint32_t)current.patchVersion >= subminor;
+}
 
 typedef void (*OneKitKeyFn)(const char *text, uint16_t keycode, uint64_t flags, int32_t pid);
 
