@@ -55,7 +55,7 @@ export const tools: Tool[] = [
   { id: "clipboard", label: "Clipboard", title: "Clipboard", blurb: "Recent text and images, with search, pins, and a privacy pause.", icon: Clipboard, group: "Workspace" },
   { id: "snippets", label: "Snippets", title: "Snippets", blurb: "Type a short trigger, such as ;addr, and OneKit expands it.", icon: TextQuote, pro: true, group: "Workspace" },
   { id: "license", label: "License", title: "License", blurb: "Trial, Pro, or a license key for this device.", icon: KeyRound, group: "Workspace" },
-  { id: "settings", label: "Settings", title: "Settings", blurb: "Shortcuts, updates, the tray, and whether OneKit starts with Windows.", icon: Settings, group: "Workspace" },
+  { id: "settings", label: "Settings", title: "Settings", blurb: "Shortcuts, updates, the tray, and Slack delivery for reminders.", icon: Settings, group: "Workspace" },
   { id: "background", label: "Cutout", title: "Cutout", blurb: "Lift a subject off its background. The model stays on this machine.", icon: Eraser, shortcut: "2", group: "Image" },
   { id: "convert", label: "Convert", title: "Convert", blurb: "Resize and re-encode images. EXIF is stripped on the way out.", icon: Images, shortcut: "3", group: "Image" },
   { id: "color", label: "Color", title: "Color", blurb: "Translate hex, RGB, HSL, and OKLCH, or sample a palette.", icon: Palette, shortcut: "9", group: "Image" },
