@@ -132,9 +132,8 @@ fn install_tray(app: &tauri::App) -> AppResult<()> {
             }
         });
     #[cfg(target_os = "macos")]
-    if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))
-    {
-        builder = builder.icon(icon).icon_as_template(true);
+    if let Some(icon) = tray_template_icon() {
+        builder = builder.icon_templated(icon);
     }
     #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
@@ -144,6 +143,14 @@ fn install_tray(app: &tauri::App) -> AppResult<()> {
         .build(app)
         .map_err(|err| fail(format!("Could not create the tray icon: {err}")))?;
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn tray_template_icon() -> Option<tauri::image::Image<'static>> {
+    let decoded = image::load_from_memory(include_bytes!("../icons/tray-template.png")).ok()?;
+    let rgba = decoded.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(tauri::image::Image::new_owned(rgba.into_raw(), width, height))
 }
 
 fn install_close_behavior(app: &AppHandle) {
