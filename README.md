@@ -2,7 +2,7 @@
 
 One lightweight, private desktop app for the jobs that should not need an account.
 
-Background removal, image conversion, notes, tasks, reminders, a clipboard history, screenshots, PDFs, QR codes, and a few developer utilities are free. Pro adds offline screen OCR and a text expander, after a 14-day trial. Everything runs on your computer. There is no account and no telemetry.
+Background removal, image conversion, notes, tasks, reminders, a clipboard history, screenshots, PDFs, QR codes, and a few developer utilities are free. Pro adds offline screen OCR, a text expander, and Slack delivery for reminders, after a 14-day trial. Everything runs on your computer. There is no account and no telemetry.
 
 ![OneKit home](docs/images/home.png)
 
@@ -23,7 +23,7 @@ An MSI is produced beside the `.exe`. The NSIS installer is the one that stays p
 
 ## Install on macOS
 
-The download is a universal disk image, `OneKit_0.3.0_universal.dmg`, for Apple silicon and Intel. It is the **onekit-macos-dmg** artifact on the pull request's macOS disk image check, and it is attached to the GitHub release after `v0.3.0` is tagged.
+The download is a universal disk image, `OneKit_0.3.0_universal.dmg`, for Apple silicon and Intel. It needs macOS 13.4 or newer. It is the **onekit-macos-dmg** artifact on the pull request's macOS disk image check, and it is attached to the GitHub release after `v0.3.0` is tagged. Cutout runs on Apple silicon. On an Intel Mac the rest of the app still runs, and Cutout says the model runtime is not included.
 
 1. Open the dmg and drag OneKit to Applications.
 2. Pull-request builds are ad-hoc signed, so Gatekeeper says the app is from an unidentified developer, or that it is damaged. Right-click OneKit in Applications, choose **Open**, then **Open** again.
@@ -62,12 +62,13 @@ The trial starts at first launch and lasts 14 days. During the trial every Pro t
 | Cutout | Free | Offline background removal with U²-Net-p. The 4.4 MB model downloads once |
 | Convert | Free | PNG, JPEG, WebP, BMP, GIF, and ICO, with resize and EXIF stripped |
 | Color, units, utilities, focus | Free | Color spaces, unit conversion, JSON and hashes, and a local timer |
-| Notes, tasks, reminders | Free | SQLite notebook, tasks, and toasts that still fire from the tray |
+| Notes, tasks, reminders | Free | SQLite notebook, tasks, and desktop toasts that still fire from the tray |
 | Clipboard | Free | Local text and image history, with search, pins, and a privacy pause |
 | Screenshot | Free | Region, window, or full screen, then arrows, pen, blur, crop, and export |
 | PDF, QR | Free | Merge, split, images to PDF, and draw or read a QR code |
 | OCR | Pro | Ctrl Shift T on Windows, Cmd Shift T on macOS, or drop an image. Offline, with line breaks kept |
 | Snippets | Pro | Type `;addr` and the expander replaces it. `{date}`, `{time}`, `{clipboard}`, `{cursor}` |
+| Slack reminders | Pro | Paste a Slack incoming webhook in Settings. Each reminder can use the desktop, Slack, or both. Task due dates follow the default |
 | Batch tools | Pro, planned | Several files through one action |
 | PDF suite | Pro, planned | More than merge, split, and images-to-PDF |
 | Transcription | Pro, planned | Local speech to text |
@@ -137,6 +138,7 @@ The Windows NSIS script uses Tauri's per-user install mode. A hook in `src-tauri
 
 ## Limits in 0.3.0
 
+- Cutout on macOS uses the Apple silicon ONNX Runtime, which requires macOS 13.4. An Intel Mac can install the same universal app, and Cutout tells you it needs Apple silicon. Windows and Linux still include the runtime.
 - U²-Net-p is a small model. Fine hair, glass, and busy backgrounds are softer than a large model such as BiRefNet. The weights are the rembg conversion of U²-Net (Apache-2.0 code; the onnx file is from the MIT rembg project). RMBG is not used.
 - AVIF is not in this build. PNG, JPEG, WebP, BMP, GIF, and ICO are.
 - GIF export keeps the first frame. ICO is padded to a square up to 256 px.
@@ -152,6 +154,7 @@ The Windows NSIS script uses Tauri's per-user install mode. A hook in `src-tauri
 - The 14-day trial is stored on this computer. Deleting OneKit's app data starts a new trial. Changing the stored trial without its seal locks Pro instead of extending it.
 - A license stays Pro offline for 7 days after the last successful check. After that it shows Expired until Lemon Squeezy confirms it again.
 - Screen OCR uses the languages installed for Windows OCR, or the languages Apple Vision supports on macOS. Linux uses Tesseract when that command exists. macOS screenshots and screen OCR need Screen Recording permission. Until it is on, OneKit explains that and opens the Screen Recording page in System Settings.
+- Slack reminders need Pro or the trial, a webhook that starts with `https://hooks.slack.com/services/`, and a network connection. The webhook is sealed with a random key on this computer and is not written to the log. A message that cannot be sent stays in a local queue and is retried with backoff, without delaying the desktop toast. If Pro is locked or no webhook is saved, a Slack-only reminder still shows on the desktop. Task due dates use the default delivery in Settings.
 - The text expander runs on Windows and macOS. On macOS it needs Accessibility; OneKit opens that Settings page and waits until the switch is on. It does not expand inside OneKit, while secure input is on (a password field), or, on Windows, in a window this process cannot inspect, which is usually an elevated window. Browser password fields often do not use the classic password style, so pause the expander from the tray before typing one. `{cursor}` is placed by sending Left after the paste, which some apps ignore.
 - The menu-bar icon on macOS is a template image, so it follows light and dark menu bars. Launch at login uses a per-user Launch Agent and starts OneKit hidden.
 

@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        # macos-26-intel avoids the arm64 pool, which is cancelling jobs that never get a runner. The disk image is still universal.
+        os: [ubuntu-24.04, windows-latest, macos-26-intel]
     steps:
       - uses: actions/checkout@v4
 
@@ -52,6 +53,8 @@ jobs:
         run: pnpm build
 
       - name: Rust tests
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "13.4"
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
   windows-installer:
@@ -90,7 +93,7 @@ jobs:
 
   macos-dmg:
     name: macOS disk image
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -116,7 +119,7 @@ jobs:
       - name: Build universal dmg
         env:
           APPLE_SIGNING_IDENTITY: "-"
-          MACOSX_DEPLOYMENT_TARGET: "11.0"
+          MACOSX_DEPLOYMENT_TARGET: "13.4"
         run: pnpm tauri build --target universal-apple-darwin --bundles dmg --config src-tauri/unsigned.json --config src-tauri/macos-adhoc.json
 
       - name: Upload macOS disk image

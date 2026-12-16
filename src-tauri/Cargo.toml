@@ -26,12 +26,12 @@ base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 digest = "0.10"
 futures-util = "0.3"
+getrandom = "0.2"
 hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
 image-webp = "0.2"
 lopdf = "0.48"
 md-5 = "0.10"
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "download-binaries", "copy-dylibs", "tls-rustls"] }
 qrcode = "0.14"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "stream"] }
 rqrr = "0.9"
@@ -51,6 +51,10 @@ tokio = { version = "1", features = ["fs", "io-util", "sync"] }
 urlencoding = "2"
 uuid = { version = "1", features = ["v4", "v7"] }
 xcap = "0.6"
+
+# ONNX Runtime publishes an Apple silicon binary built for macOS 13.4, and no Intel Mac binary.
+[target.'cfg(not(all(target_os = "macos", target_arch = "x86_64")))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "download-binaries", "copy-dylibs", "tls-rustls"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101.0", features = ["Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Globalization", "Foundation", "Foundation_Collections"] }

@@ -107,6 +107,7 @@ export function ClipboardBoard({
         ocrHotkey: settings.ocrHotkey,
         updatesAuto: settings.updatesAuto,
         expanderPaused: settings.expanderPaused,
+        reminderDelivery: settings.reminderDelivery,
       });
       setSettings(next);
       toast?.(next.clipboardPaused ? "Clipboard history is paused." : "Clipboard history is watching again.");

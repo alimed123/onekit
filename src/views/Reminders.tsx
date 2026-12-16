@@ -14,6 +14,12 @@ const kinds = [
 
 const units = ["minutes", "hours", "days", "weeks"] as const;
 
+const deliveries = [
+  { id: "desktop", label: "Desktop" },
+  { id: "slack", label: "Slack" },
+  { id: "both", label: "Both" },
+] as const;
+
 function localInput(ms: number): string {
   const date = new Date(ms);
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -44,6 +50,8 @@ export function Reminders() {
   const [kind, setKind] = useState("none");
   const [every, setEvery] = useState(2);
   const [unit, setUnit] = useState<(typeof units)[number]>("hours");
+  const [delivery, setDelivery] = useState("desktop");
+  const [defaultDelivery, setDefaultDelivery] = useState("desktop");
 
   const load = useCallback(async () => {
     try {
@@ -59,6 +67,18 @@ export function Reminders() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    void api.settings().then((next) => {
+      if (!alive) return;
+      setDefaultDelivery(next.reminderDelivery || "desktop");
+      setDelivery(next.reminderDelivery || "desktop");
+    }).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -91,6 +111,7 @@ export function Reminders() {
         repeatKind: kind,
         repeatEvery: every,
         repeatUnit: unit,
+        delivery,
       });
       setTitle("");
       setBody("");
@@ -119,6 +140,16 @@ export function Reminders() {
           </select>
           <button className={primary} type="submit">Save reminder</button>
         </div>
+        <label className="grid max-w-xs gap-1 text-sm">
+          Deliver to
+          <select className={field} value={delivery} onChange={(event) => setDelivery(event.target.value)}>
+            {deliveries.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+          <span className="text-xs text-faint">
+            Slack is part of Pro. Without Pro, or without a webhook in Settings, the reminder still shows on the desktop.
+            {defaultDelivery ? ` The current default is ${defaultDelivery}.` : ""}
+          </span>
+        </label>
         {kind === "custom" ? (
           <div className="grid grid-cols-[120px_160px] gap-2">
             <input className={field} type="number" min={1} value={every} onChange={(event) => setEvery(Number(event.target.value) || 1)} />
@@ -151,6 +182,19 @@ export function Reminders() {
                 </div>
                 {item.body ? <div className="mt-1 truncate text-xs text-muted">{item.body}</div> : null}
               </div>
+              {item.taskId ? (
+                <span className="text-xs text-faint">Settings default</span>
+              ) : item.status !== "done" ? (
+                <select
+                  className={`${field} w-32`}
+                  value={item.delivery === "default" ? "desktop" : item.delivery}
+                  onChange={(event) => {
+                    void api.setReminderDelivery(item.id, event.target.value).then(load).catch((err: unknown) => toast(messageOf(err), "err"));
+                  }}
+                >
+                  {deliveries.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+                </select>
+              ) : null}
               {item.status !== "done" ? (
                 <>
                   <button className={quiet} onClick={() => void api.snoozeReminder(item.id, 10).then(load).catch((err: unknown) => toast(messageOf(err), "err"))}>Snooze 10 min</button>

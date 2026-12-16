@@ -33,20 +33,80 @@ function chord(event: KeyboardEvent<HTMLInputElement>): string | null {
   return parts.join("+");
 }
 
+const deliveries = [
+  { id: "desktop", label: "Desktop" },
+  { id: "slack", label: "Slack" },
+  { id: "both", label: "Both" },
+] as const;
+
 export function Settings() {
-  const { toast, go } = useShell();
+  const { toast, go, entitled } = useShell();
   const [draft, setDraft] = useState<SettingsView | null>(null);
   const [busy, setBusy] = useState(false);
+  const [webhook, setWebhook] = useState("");
+  const [webhookSaved, setWebhookSaved] = useState(false);
+  const [slackBusy, setSlackBusy] = useState("");
+  const [slackNote, setSlackNote] = useState("");
+  const [slackOk, setSlackOk] = useState(true);
 
   useEffect(() => {
     let alive = true;
     void api.settings().then((next) => {
       if (alive) setDraft(next);
     }).catch((err: unknown) => toast(messageOf(err), "err"));
+    void api.slackStatus().then((next) => {
+      if (alive) setWebhookSaved(next.configured);
+    }).catch(() => undefined);
     return () => {
       alive = false;
     };
   }, [toast]);
+
+  const slackFeedback = (ok: boolean, message: string) => {
+    setSlackOk(ok);
+    setSlackNote(message);
+    toast(message, ok ? "ok" : "err");
+  };
+
+  const saveWebhook = async () => {
+    setSlackBusy("save");
+    try {
+      const next = await api.slackSave(webhook.trim());
+      setWebhook("");
+      setWebhookSaved(next.configured);
+      slackFeedback(true, "Webhook saved on this computer.");
+    } catch (err) {
+      slackFeedback(false, messageOf(err));
+    } finally {
+      setSlackBusy("");
+    }
+  };
+
+  const clearWebhook = async () => {
+    setSlackBusy("clear");
+    try {
+      const next = await api.slackClear();
+      setWebhook("");
+      setWebhookSaved(next.configured);
+      slackFeedback(true, "Slack webhook removed.");
+    } catch (err) {
+      slackFeedback(false, messageOf(err));
+    } finally {
+      setSlackBusy("");
+    }
+  };
+
+  const testWebhook = async () => {
+    setSlackBusy("test");
+    try {
+      await api.slackTest();
+      slackFeedback(true, "Test message sent.");
+    } catch (err) {
+      slackFeedback(false, messageOf(err));
+    } finally {
+      setSlackBusy("");
+    }
+  };
 
   const patch = (partial: Partial<SettingsView>) => {
     setDraft((current) => (current ? { ...current, ...partial } : current));
@@ -82,6 +142,7 @@ export function Settings() {
         updatesAuto: draft.updatesAuto,
         expanderPaused: draft.expanderPaused,
         ocrHotkey: draft.ocrHotkey,
+        reminderDelivery: draft.reminderDelivery,
       });
       setDraft(next);
       window.dispatchEvent(new CustomEvent("onekit-updates-auto", { detail: next.updatesAuto }));
@@ -167,6 +228,62 @@ export function Settings() {
           </span>
         </label>
         <button className={quiet} type="button" onClick={() => go("license")}>Open license</button>
+      </section>
+
+      <section className="grid gap-3 rounded-3xl border border-line bg-raised p-4">
+        <h3 className="font-display text-2xl tracking-tight">Integrations</h3>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-sm font-medium">Slack</p>
+          <button className={quiet} type="button" onClick={() => void api.slackHelp().catch((err: unknown) => toast(messageOf(err), "err"))}>
+            How to create a webhook
+          </button>
+        </div>
+        {entitled ? null : (
+          <div className="rounded-2xl border border-line bg-sunken px-3 py-2">
+            <p className="text-sm font-medium">Pro · locked</p>
+            <p className="text-sm text-muted">Slack delivery is included in the trial and in Pro. Desktop reminders stay free.</p>
+          </div>
+        )}
+        <p className="text-sm text-muted">
+          Paste an incoming webhook. It stays on this computer and is not written to the log.{" "}
+          <a className="underline" href="https://api.slack.com/messaging/webhooks" onClick={(event) => { event.preventDefault(); void api.slackHelp(); }}>
+            api.slack.com/messaging/webhooks
+          </a>
+        </p>
+        <label className="grid gap-1 text-sm">
+          Incoming webhook
+          <input
+            className={field}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={webhookSaved ? "Webhook saved. Paste a new one to replace it." : "https://hooks.slack.com/services/…"}
+            value={webhook}
+            disabled={!entitled || slackBusy !== ""}
+            onChange={(event) => setWebhook(event.target.value)}
+          />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <button className={quiet} type="button" disabled={!entitled || slackBusy !== "" || !webhook.trim()} onClick={() => void saveWebhook()}>
+            {slackBusy === "save" ? "Saving…" : "Save webhook"}
+          </button>
+          <button className={quiet} type="button" disabled={!entitled || slackBusy !== "" || !webhookSaved} onClick={() => void testWebhook()}>
+            {slackBusy === "test" ? "Sending…" : "Send test message"}
+          </button>
+          {webhookSaved ? (
+            <button className={quiet} type="button" disabled={slackBusy !== ""} onClick={() => void clearWebhook()}>
+              {slackBusy === "clear" ? "Removing…" : "Remove webhook"}
+            </button>
+          ) : null}
+        </div>
+        {slackNote ? <p className={`text-sm ${slackOk ? "text-muted" : "text-danger"}`}>{slackNote}</p> : null}
+        <label className="grid gap-1 text-sm">
+          Default delivery
+          <select className={field} value={draft.reminderDelivery} onChange={(event) => patch({ reminderDelivery: event.target.value })}>
+            {deliveries.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+          <span className="text-xs text-faint">New reminders start here. Task due dates follow this default. Save settings to keep it.</span>
+        </label>
       </section>
 
       <section className="grid gap-3 rounded-3xl border border-line bg-raised p-4">

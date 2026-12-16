@@ -20,6 +20,7 @@ use crate::platform;
 use crate::schedule::{self, ReminderDraft};
 use crate::settings::{self, SettingsDraft, SettingsView};
 use crate::shot;
+use crate::slack;
 use crate::snippets;
 use crate::AppState;
 
@@ -79,7 +80,8 @@ pub fn install(app: &tauri::App) -> AppResult<()> {
     }
     license::spawn_refresh(handle.clone());
     spawn_watcher(handle.clone());
-    spawn_scheduler(handle);
+    spawn_scheduler(handle.clone());
+    slack::poke(handle);
     Ok(())
 }
 
@@ -132,9 +134,8 @@ fn install_tray(app: &tauri::App) -> AppResult<()> {
             }
         });
     #[cfg(target_os = "macos")]
-    if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))
-    {
-        builder = builder.icon(icon).icon_as_template(true);
+    if let Some(icon) = tray_template_icon() {
+        builder = builder.icon_templated(icon);
     }
     #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
@@ -144,6 +145,18 @@ fn install_tray(app: &tauri::App) -> AppResult<()> {
         .build(app)
         .map_err(|err| fail(format!("Could not create the tray icon: {err}")))?;
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn tray_template_icon() -> Option<tauri::image::Image<'static>> {
+    let decoded = image::load_from_memory(include_bytes!("../icons/tray-template.png")).ok()?;
+    let rgba = decoded.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(tauri::image::Image::new_owned(
+        rgba.into_raw(),
+        width,
+        height,
+    ))
 }
 
 fn install_close_behavior(app: &AppHandle) {
@@ -478,28 +491,56 @@ fn store_image(
 fn spawn_scheduler(app: AppHandle) {
     std::thread::spawn(move || loop {
         let now = chrono::Utc::now().timestamp_millis();
-        let fired = app
-            .state::<AppState>()
-            .db
-            .lock()
-            .ok()
-            .and_then(|conn| schedule::tick(&conn, now).ok())
-            .unwrap_or_default();
-        for item in fired {
-            let body = if item.body.trim().is_empty() {
-                item.title.clone()
-            } else {
-                item.body.clone()
-            };
-            let _ = app
-                .notification()
-                .builder()
-                .title("OneKit")
-                .body(body)
-                .action_type_id("reminder")
-                .extra("reminderId", item.id)
-                .show();
-            let _ = app.emit("reminders-changed", ());
+        let batch = app.state::<AppState>().db.lock().ok().and_then(|conn| {
+            let fired = schedule::tick(&conn, now).ok()?;
+            let pro = license::unlocked(&conn).unwrap_or(false);
+            let default = settings::get(&conn, settings::REMINDER_DELIVERY)
+                .ok()
+                .flatten()
+                .unwrap_or_else(|| "desktop".into());
+            let ready = app
+                .path()
+                .app_data_dir()
+                .ok()
+                .and_then(|dir| {
+                    slack::webhook_ready(&conn, &dir.join(slack::KEY_FILE))
+                        .ok()
+                        .filter(|ready| *ready)
+                })
+                .is_some();
+            let mut desktop = Vec::new();
+            let mut queued = false;
+            for item in fired {
+                let (show, post) = slack::channels(&item.delivery, &default, pro, ready);
+                let posted = post && slack::enqueue_fired(&conn, &item, now).is_ok();
+                queued |= posted;
+                if show || (post && !posted) {
+                    desktop.push(item);
+                }
+            }
+            let pending = slack::has_due(&conn, now).unwrap_or(false);
+            Some((desktop, queued || pending))
+        });
+        if let Some((desktop, flush)) = batch {
+            for item in desktop {
+                let body = if item.body.trim().is_empty() {
+                    item.title.clone()
+                } else {
+                    item.body.clone()
+                };
+                let _ = app
+                    .notification()
+                    .builder()
+                    .title("OneKit")
+                    .body(body)
+                    .action_type_id("reminder")
+                    .extra("reminderId", item.id)
+                    .show();
+                let _ = app.emit("reminders-changed", ());
+            }
+            if flush {
+                slack::poke(app.clone());
+            }
         }
         std::thread::sleep(Duration::from_secs(5));
     });
@@ -747,4 +788,15 @@ pub fn reminders_delete(app: AppHandle, id: String) -> AppResult<()> {
     with_db(&app, |conn| schedule::delete_reminder(conn, &id))?;
     let _ = app.emit("reminders-changed", ());
     Ok(())
+}
+
+#[tauri::command]
+pub fn reminders_set_delivery(
+    app: AppHandle,
+    id: String,
+    delivery: String,
+) -> AppResult<schedule::Reminder> {
+    let reminder = with_db(&app, |conn| schedule::set_delivery(conn, &id, &delivery))?;
+    let _ = app.emit("reminders-changed", ());
+    Ok(reminder)
 }

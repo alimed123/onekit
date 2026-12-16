@@ -1,7 +1,7 @@
 fn main() {
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if target_os == "macos" {
-        std::env::set_var("MACOSX_DEPLOYMENT_TARGET", "11.0");
+        std::env::set_var("MACOSX_DEPLOYMENT_TARGET", "13.4");
         cc::Build::new()
             .file("macos/onekit_mac.m")
             .flag("-fobjc-arc")
@@ -19,6 +19,7 @@ fn main() {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
         println!("cargo:rerun-if-changed=macos/onekit_mac.m");
+        println!("cargo:rustc-link-arg=-mmacosx-version-min=13.4");
     }
     tauri_build::build();
 }

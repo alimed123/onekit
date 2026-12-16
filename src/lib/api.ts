@@ -87,6 +87,7 @@ export type Settings = {
   hotkeyError: string;
   updatesAuto: boolean;
   expanderPaused: boolean;
+  reminderDelivery: string;
 };
 
 export type SettingsDraft = {
@@ -100,6 +101,7 @@ export type SettingsDraft = {
   clipboardCap: number;
   updatesAuto: boolean;
   expanderPaused: boolean;
+  reminderDelivery: string;
 };
 
 export type LicenseView = {
@@ -146,6 +148,7 @@ export type Reminder = {
   taskId: string | null;
   status: string;
   snoozeUntil: number | null;
+  delivery: string;
   createdAt: number;
   updatedAt: number;
 };
@@ -158,6 +161,7 @@ export type ReminderDraft = {
   repeatKind?: string;
   repeatEvery?: number;
   repeatUnit?: string;
+  delivery?: string;
 };
 
 export type QuickValue = { kind: string; display: string; copy: string };
@@ -301,6 +305,12 @@ export const api = {
   snoozeReminder: (id: string, minutes: number) => call<Reminder>("reminders_snooze", { id, minutes }),
   doneReminder: (id: string) => call<void>("reminders_done", { id }),
   deleteReminder: (id: string) => call<void>("reminders_delete", { id }),
+  setReminderDelivery: (id: string, delivery: string) => call<Reminder>("reminders_set_delivery", { id, delivery }),
+  slackStatus: () => call<{ configured: boolean }>("slack_status"),
+  slackSave: (webhook: string) => call<{ configured: boolean }>("slack_save", { webhook }),
+  slackClear: () => call<{ configured: boolean }>("slack_clear"),
+  slackTest: () => call<void>("slack_test"),
+  slackHelp: () => call<void>("slack_open_help"),
   beginCapture: () => call<void>("begin_capture"),
   license: () => call<LicenseView>("license_status"),
   activateLicense: (key: string) => call<LicenseView>("license_activate", { key }),

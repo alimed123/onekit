@@ -15,6 +15,7 @@ mod platform;
 mod schedule;
 mod settings;
 mod shot;
+mod slack;
 mod snippets;
 mod tools;
 
@@ -123,6 +124,12 @@ pub fn run() {
             desktop::reminders_snooze,
             desktop::reminders_done,
             desktop::reminders_delete,
+            desktop::reminders_set_delivery,
+            slack::slack_status,
+            slack::slack_save,
+            slack::slack_clear,
+            slack::slack_test,
+            slack::slack_open_help,
             shot::begin_capture,
             shot::cancel_capture,
             shot::capture_region,

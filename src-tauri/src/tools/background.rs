@@ -10,26 +10,38 @@ use crate::error::{fail, AppResult};
 /// The file is downloaded on first use and checked against this digest.
 pub const MODEL_URL: &str =
     "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx";
-pub const MODEL_SHA256: &str =
-    "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8";
+pub const MODEL_SHA256: &str = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8";
 const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
 const STD: [f32; 3] = [0.229, 0.224, 0.225];
 
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
 pub struct BgEngine {
     env: Option<ort::environment::Environment>,
     session: Option<ort::session::Session>,
 }
 
+/// Intel macOS has no published ONNX Runtime binary, so Cutout is unavailable there.
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+pub struct BgEngine;
+
 impl Default for BgEngine {
     fn default() -> Self {
-        Self {
-            env: None,
-            session: None,
+        #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+        {
+            Self {
+                env: None,
+                session: None,
+            }
+        }
+        #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+        {
+            Self
         }
     }
 }
 
 impl BgEngine {
+    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
     pub fn session(&mut self, model: &Path) -> AppResult<&mut ort::session::Session> {
         if self.env.is_none() {
             // ONNX Runtime phones home unless telemetry is turned off.
@@ -142,9 +154,7 @@ struct Plane {
 }
 
 pub fn preprocess(image: &DynamicImage) -> Vec<f32> {
-    let resized = image
-        .resize_exact(320, 320, FilterType::Lanczos3)
-        .to_rgb8();
+    let resized = image.resize_exact(320, 320, FilterType::Lanczos3).to_rgb8();
     let mut peak = 1_u8;
     for pixel in resized.pixels() {
         peak = peak.max(pixel[0]).max(pixel[1]).max(pixel[2]);
@@ -228,36 +238,47 @@ pub fn remove_background(
     input: &Path,
     output: &Path,
 ) -> AppResult<CutoutMeta> {
-    let started = Instant::now();
-    let image = crate::tools::convert::open_image(input)?;
-    let data = preprocess(&image);
-    let plane = {
-        let session = engine.session(model)?;
-        let tensor = ort::value::TensorRef::from_array_view(([1_usize, 3, 320, 320], data.as_slice()))
-            .map_err(|err| fail(format!("Could not prepare the image: {err}")))?;
-        let outputs = session
-            .run(ort::inputs![tensor])
-            .map_err(|err| fail(format!("The model failed: {err}")))?;
-        let (shape, values) = outputs[0]
-            .try_extract_tensor::<f32>()
-            .map_err(|err| fail(format!("Unexpected model output: {err}")))?;
-        extract_plane(shape, values)?
-    };
-    let mask = plane_to_mask(&plane);
-    let cutout = apply_mask(&image, &mask);
-    if let Some(parent) = output.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)?;
-        }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        let _ = (engine, model, input, output);
+        return Err(fail(
+            "Cutout on macOS needs Apple silicon. This Intel build does not include the model runtime.",
+        ));
     }
-    cutout
-        .save(output)
-        .map_err(|err| fail(format!("Could not save the cutout: {err}")))?;
-    Ok(CutoutMeta {
-        width: cutout.width(),
-        height: cutout.height(),
-        elapsed_ms: started.elapsed().as_millis() as u64,
-    })
+    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+    {
+        let started = Instant::now();
+        let image = crate::tools::convert::open_image(input)?;
+        let data = preprocess(&image);
+        let plane = {
+            let session = engine.session(model)?;
+            let tensor =
+                ort::value::TensorRef::from_array_view(([1_usize, 3, 320, 320], data.as_slice()))
+                    .map_err(|err| fail(format!("Could not prepare the image: {err}")))?;
+            let outputs = session
+                .run(ort::inputs![tensor])
+                .map_err(|err| fail(format!("The model failed: {err}")))?;
+            let (shape, values) = outputs[0]
+                .try_extract_tensor::<f32>()
+                .map_err(|err| fail(format!("Unexpected model output: {err}")))?;
+            extract_plane(shape, values)?
+        };
+        let mask = plane_to_mask(&plane);
+        let cutout = apply_mask(&image, &mask);
+        if let Some(parent) = output.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        cutout
+            .save(output)
+            .map_err(|err| fail(format!("Could not save the cutout: {err}")))?;
+        Ok(CutoutMeta {
+            width: cutout.width(),
+            height: cutout.height(),
+            elapsed_ms: started.elapsed().as_millis() as u64,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -290,6 +311,7 @@ mod tests {
         assert!(MODEL_SHA256.chars().all(|ch| ch.is_ascii_hexdigit()));
     }
 
+    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
     #[test]
     fn removes_a_subject_when_the_model_is_cached() {
         let model = std::path::Path::new("/tmp/onekit-models/u2netp.onnx");
@@ -312,7 +334,10 @@ mod tests {
         let cutout = image::open(&output).unwrap().to_rgba8();
         let transparent = cutout.pixels().filter(|pixel| pixel[3] < 16).count();
         let kept = cutout.pixels().filter(|pixel| pixel[3] > 200).count();
-        assert!(transparent > 500, "expected background to drop, transparent={transparent}");
+        assert!(
+            transparent > 500,
+            "expected background to drop, transparent={transparent}"
+        );
         assert!(kept > 500, "expected a subject to remain, kept={kept}");
     }
 }

@@ -14,6 +14,7 @@ pub const CLIP_CAP: &str = "clipboard.cap";
 pub const HOTKEY_ERROR: &str = "hotkey.error";
 pub const UPDATES_AUTO: &str = "updates.auto";
 pub const EXPANDER_PAUSED: &str = "expander.paused";
+pub const REMINDER_DELIVERY: &str = "reminders.delivery";
 
 #[cfg(target_os = "macos")]
 pub const DEFAULT_LAUNCHER: &str = "Option+Space";
@@ -85,6 +86,7 @@ pub struct SettingsView {
     pub hotkey_error: String,
     pub updates_auto: bool,
     pub expander_paused: bool,
+    pub reminder_delivery: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -100,6 +102,7 @@ pub struct SettingsDraft {
     pub clipboard_cap: i64,
     pub updates_auto: bool,
     pub expander_paused: bool,
+    pub reminder_delivery: String,
 }
 
 pub fn view(conn: &Connection, launch_at_startup: bool) -> AppResult<SettingsView> {
@@ -123,7 +126,19 @@ pub fn view(conn: &Connection, launch_at_startup: bool) -> AppResult<SettingsVie
         hotkey_error: get(conn, HOTKEY_ERROR)?.unwrap_or_default(),
         updates_auto: flag(conn, UPDATES_AUTO, true)?,
         expander_paused: flag(conn, EXPANDER_PAUSED, false)?,
+        reminder_delivery: delivery_choice(
+            &get(conn, REMINDER_DELIVERY)?.unwrap_or_else(|| "desktop".into()),
+        )
+        .to_string(),
     })
+}
+
+pub fn delivery_choice(value: &str) -> &'static str {
+    match value {
+        "slack" => "slack",
+        "both" => "both",
+        _ => "desktop",
+    }
 }
 
 pub fn store_preferences(conn: &Connection, draft: &SettingsDraft) -> AppResult<()> {
@@ -159,6 +174,11 @@ pub fn store_preferences(conn: &Connection, draft: &SettingsDraft) -> AppResult<
         } else {
             "false"
         },
+    )?;
+    set(
+        conn,
+        REMINDER_DELIVERY,
+        delivery_choice(&draft.reminder_delivery),
     )?;
     Ok(())
 }
