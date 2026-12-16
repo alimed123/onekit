@@ -221,7 +221,17 @@ fn migrate(conn: &Connection) -> AppResult<()> {
             snooze_until INTEGER,
             last_fired_at INTEGER,
             created_at INTEGER NOT NULL,
-            updated_at INTEGER NOT NULL
+            updated_at INTEGER NOT NULL,
+            delivery TEXT NOT NULL DEFAULT 'default'
+        );
+
+        CREATE TABLE IF NOT EXISTS slack_outbox (
+            id TEXT PRIMARY KEY,
+            payload TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            next_attempt_at INTEGER NOT NULL,
+            last_error TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL
         );
 
         CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(updated_at);
@@ -242,6 +252,27 @@ fn migrate(conn: &Connection) -> AppResult<()> {
 
         CREATE INDEX IF NOT EXISTS idx_snippets_trigger ON snippets(trigger);
         ",
+    )?;
+    ensure_column(
+        conn,
+        "reminders",
+        "delivery",
+        "TEXT NOT NULL DEFAULT 'default'",
+    )?;
+    Ok(())
+}
+
+fn ensure_column(conn: &Connection, table: &str, column: &str, definition: &str) -> AppResult<()> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names = stmt.query_map([], |row| row.get::<_, String>(1))?;
+    for name in names {
+        if name? == column {
+            return Ok(());
+        }
+    }
+    conn.execute(
+        &format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"),
+        [],
     )?;
     Ok(())
 }
@@ -309,17 +340,16 @@ pub fn list_notes(
            ))
          ORDER BY pinned DESC, updated_at DESC",
     )?;
-    let rows = stmt.query_map(
-        params![folder_id, query, pattern, tag],
-        |row| Ok((
+    let rows = stmt.query_map(params![folder_id, query, pattern, tag], |row| {
+        Ok((
             row.get::<_, String>(0)?,
             row.get::<_, Option<String>>(1)?,
             row.get::<_, String>(2)?,
             row.get::<_, String>(3)?,
             row.get::<_, i64>(4)?,
             row.get::<_, i64>(5)?,
-        )),
-    )?;
+        ))
+    })?;
     let mut notes = Vec::new();
     for row in rows {
         let (id, folder_id, title, body, pinned, updated_at) = row?;
@@ -404,7 +434,14 @@ pub fn save_note(conn: &Connection, draft: NoteDraft) -> AppResult<Note> {
             conn.execute(
                 "INSERT INTO notes (id, folder_id, title, body, pinned, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-                params![id, folder_id, title, draft.body, i64::from(draft.pinned), now],
+                params![
+                    id,
+                    folder_id,
+                    title,
+                    draft.body,
+                    i64::from(draft.pinned),
+                    now
+                ],
             )?;
             id
         }
@@ -469,7 +506,8 @@ pub fn set_pinned(conn: &Connection, id: &str, pinned: bool) -> AppResult<()> {
 }
 
 pub fn list_folders(conn: &Connection) -> AppResult<Vec<Folder>> {
-    let mut stmt = conn.prepare("SELECT id, name, created_at FROM folders ORDER BY name COLLATE NOCASE")?;
+    let mut stmt =
+        conn.prepare("SELECT id, name, created_at FROM folders ORDER BY name COLLATE NOCASE")?;
     let rows = stmt.query_map([], |row| {
         Ok(Folder {
             id: row.get(0)?,
@@ -507,7 +545,10 @@ pub fn rename_folder(conn: &Connection, id: &str, name: &str) -> AppResult<()> {
         return Err(fail("Give the folder a name."));
     }
     let name: String = name.chars().take(80).collect();
-    let updated = conn.execute("UPDATE folders SET name = ?1 WHERE id = ?2", params![name, id])?;
+    let updated = conn.execute(
+        "UPDATE folders SET name = ?1 WHERE id = ?2",
+        params![name, id],
+    )?;
     if updated == 0 {
         return Err(fail("That folder is no longer here."));
     }
@@ -709,8 +750,8 @@ pub fn set_task_status(conn: &Connection, id: &str, status: &str) -> AppResult<T
 }
 
 pub fn list_projects(conn: &Connection) -> AppResult<Vec<Project>> {
-    let mut stmt =
-        conn.prepare("SELECT id, name, color, created_at FROM projects ORDER BY name COLLATE NOCASE")?;
+    let mut stmt = conn
+        .prepare("SELECT id, name, color, created_at FROM projects ORDER BY name COLLATE NOCASE")?;
     let rows = stmt.query_map([], |row| {
         Ok(Project {
             id: row.get(0)?,

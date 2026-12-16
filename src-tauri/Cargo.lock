@@ -3656,6 +3656,7 @@ dependencies = [
  "chrono",
  "digest 0.10.7",
  "futures-util",
+ "getrandom 0.2.17",
  "hex",
  "image",
  "image-webp",

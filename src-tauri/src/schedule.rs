@@ -238,6 +238,7 @@ pub struct Reminder {
     pub snooze_until: Option<i64>,
     pub created_at: i64,
     pub updated_at: i64,
+    pub delivery: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -255,6 +256,8 @@ pub struct ReminderDraft {
     pub repeat_every: i32,
     #[serde(default)]
     pub repeat_unit: String,
+    #[serde(default)]
+    pub delivery: String,
 }
 
 fn one() -> i32 {
@@ -266,6 +269,11 @@ pub struct Fired {
     pub id: String,
     pub title: String,
     pub body: String,
+    pub due_at: i64,
+    pub repeat_kind: String,
+    pub repeat_every: i32,
+    pub repeat_unit: String,
+    pub delivery: String,
 }
 
 fn now_ms() -> i64 {
@@ -286,10 +294,11 @@ fn row_reminder(row: &rusqlite::Row<'_>) -> rusqlite::Result<Reminder> {
         snooze_until: row.get(9)?,
         created_at: row.get(10)?,
         updated_at: row.get(11)?,
+        delivery: row.get(12)?,
     })
 }
 
-const SELECT: &str = "SELECT id, title, body, due_at, repeat_kind, repeat_every, repeat_unit, task_id, status, snooze_until, created_at, updated_at FROM reminders";
+const SELECT: &str = "SELECT id, title, body, due_at, repeat_kind, repeat_every, repeat_unit, task_id, status, snooze_until, created_at, updated_at, delivery FROM reminders";
 
 pub fn list_reminders(conn: &Connection, include_done: bool) -> AppResult<Vec<Reminder>> {
     let sql = if include_done {
@@ -339,6 +348,7 @@ pub fn save_reminder(conn: &Connection, draft: ReminderDraft) -> AppResult<Remin
     }
     let repeat = parse_repeat(&draft.repeat_kind, draft.repeat_every, &draft.repeat_unit)?;
     let (kind, every, unit) = repeat_parts(repeat);
+    let delivery = normalize_delivery(&draft.delivery);
     let now = now_ms();
     let id = draft
         .id
@@ -351,17 +361,62 @@ pub fn save_reminder(conn: &Connection, draft: ReminderDraft) -> AppResult<Remin
         .is_ok();
     if exists {
         conn.execute(
-            "UPDATE reminders SET title = ?2, body = ?3, due_at = ?4, repeat_kind = ?5, repeat_every = ?6, repeat_unit = ?7, status = 'scheduled', snooze_until = NULL, updated_at = ?8 WHERE id = ?1",
-            params![id, title, draft.body.trim(), draft.due_at, kind, every, unit, now],
+            "UPDATE reminders SET title = ?2, body = ?3, due_at = ?4, repeat_kind = ?5, repeat_every = ?6, repeat_unit = ?7, delivery = ?8, status = 'scheduled', snooze_until = NULL, updated_at = ?9 WHERE id = ?1",
+            params![
+                id,
+                title,
+                draft.body.trim(),
+                draft.due_at,
+                kind,
+                every,
+                unit,
+                delivery,
+                now
+            ],
         )?;
     } else {
         conn.execute(
-            "INSERT INTO reminders (id, title, body, due_at, repeat_kind, repeat_every, repeat_unit, task_id, status, snooze_until, last_fired_at, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, 'scheduled', NULL, NULL, ?8, ?8)",
-            params![id, title, draft.body.trim(), draft.due_at, kind, every, unit, now],
+            "INSERT INTO reminders (id, title, body, due_at, repeat_kind, repeat_every, repeat_unit, task_id, status, snooze_until, last_fired_at, created_at, updated_at, delivery)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, 'scheduled', NULL, NULL, ?8, ?8, ?9)",
+            params![
+                id,
+                title,
+                draft.body.trim(),
+                draft.due_at,
+                kind,
+                every,
+                unit,
+                now,
+                delivery
+            ],
         )?;
     }
     get_reminder(conn, &id)
+}
+
+pub fn normalize_delivery(value: &str) -> &'static str {
+    match value.trim() {
+        "slack" => "slack",
+        "both" => "both",
+        "default" => "default",
+        _ => "desktop",
+    }
+}
+
+pub fn set_delivery(conn: &Connection, id: &str, delivery: &str) -> AppResult<Reminder> {
+    let current = get_reminder(conn, id)?;
+    if current.task_id.is_some() {
+        return Err(fail("Task reminders use the delivery default in Settings."));
+    }
+    let delivery = match normalize_delivery(delivery) {
+        "default" => "desktop",
+        other => other,
+    };
+    conn.execute(
+        "UPDATE reminders SET delivery = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, delivery, now_ms()],
+    )?;
+    get_reminder(conn, id)
 }
 
 pub fn get_reminder(conn: &Connection, id: &str) -> AppResult<Reminder> {
@@ -514,6 +569,11 @@ pub fn tick(conn: &Connection, now: i64) -> AppResult<Vec<Fired>> {
                 id: reminder.id,
                 title: reminder.title,
                 body: reminder.body,
+                due_at: reminder.due_at,
+                repeat_kind: reminder.repeat_kind,
+                repeat_every: reminder.repeat_every,
+                repeat_unit: reminder.repeat_unit,
+                delivery: reminder.delivery,
             });
         }
     }
@@ -554,7 +614,13 @@ mod tests {
     #[test]
     fn snooze_waits_then_fires_without_repeating_the_toast() {
         let now = 1_700_000_000_000;
-        let waiting = plan_tick("snoozed", now - DAY_MS, Some(now + 60_000), Repeat::none(), now);
+        let waiting = plan_tick(
+            "snoozed",
+            now - DAY_MS,
+            Some(now + 60_000),
+            Repeat::none(),
+            now,
+        );
         assert!(!waiting.fire);
         let due = plan_tick("snoozed", now - DAY_MS, Some(now - 1), Repeat::none(), now);
         assert!(due.fire);
@@ -600,14 +666,28 @@ mod tests {
     #[test]
     fn task_due_dates_become_a_morning_reminder() {
         let conn = open_memory().unwrap();
-        sync_task_reminder(&conn, "task-1", "Ship the build", "todo", Some("2026-06-02")).unwrap();
+        sync_task_reminder(
+            &conn,
+            "task-1",
+            "Ship the build",
+            "todo",
+            Some("2026-06-02"),
+        )
+        .unwrap();
         let items = list_reminders(&conn, false).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "Ship the build");
         assert!(items[0].task_id.as_deref() == Some("task-1"));
         let expected = morning_millis("2026-06-02").unwrap();
         assert_eq!(items[0].due_at, expected);
-        sync_task_reminder(&conn, "task-1", "Ship the build", "done", Some("2026-06-02")).unwrap();
+        sync_task_reminder(
+            &conn,
+            "task-1",
+            "Ship the build",
+            "done",
+            Some("2026-06-02"),
+        )
+        .unwrap();
         assert!(list_reminders(&conn, false).unwrap().is_empty());
     }
 }
